@@ -118,24 +118,38 @@ class UploadSyncOverlay extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Brand badge
+        // Brand badge (RoamLine app emblem)
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 48,
-              height: 48,
+              width: 68,
+              height: 68,
               decoration: BoxDecoration(
-                color: palette.accentGold.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: palette.accentGold.withValues(alpha: 0.45),
+                  color: palette.accentGold.withValues(alpha: 0.55),
+                  width: 1.5,
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 14,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
               ),
-              child: Icon(
-                Icons.explore_rounded,
-                color: palette.accentGold,
-                size: 26,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16.5),
+                child: Image.asset(
+                  'assets/icon/app_icon.png',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => Icon(
+                    Icons.explore_rounded,
+                    color: palette.accentGold,
+                    size: 30,
+                  ),
+                ),
               ),
             ),
           ],
