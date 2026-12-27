@@ -1,0 +1,49 @@
+name: travel_timeline
+description: "RoamLine: Timeline Visualizer — Offline Google Maps Timeline visualizer with Editorial Atlas map, dynamic transport counters, and chronological state/country conquest animations."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.13.1 <4.0.0'
+  flutter: '>=3.47.1'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Reused modular packages from code_store
+  code_store_core:
+    path: packages/code_store_core
+  code_store_theme:
+    path: packages/code_store_theme
+  code_store_share:
+    path: packages/code_store_share
+
+  # State management & DI
+  bloc: ^9.2.1
+  flutter_bloc: ^9.1.1
+  equatable: ^2.1.0
+  get_it: ^9.2.1
+  intl: ^0.20.2
+
+  # Map engine (zero API keys)
+  flutter_map: ^8.2.2
+  latlong2: ^0.9.1
+
+  # File import & archive extraction
+  file_picker: ^13.6.3
+  archive: ^4.0.4
+  path_provider: ^2.1.5
+
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/geo/
+    - assets/sample/
