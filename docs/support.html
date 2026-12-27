@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Support | RoamLine: Timeline Visualizer</title>
+    <style>
+      :root {
+        --bg: #0e2329;
+        --card: #15323a;
+        --inner: #102930;
+        --text: #f8fafc;
+        --muted: #a6bcc2;
+        --accent: #e8c468;
+        --border: rgba(232, 196, 104, 0.22);
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        line-height: 1.65;
+      }
+      main {
+        max-width: 860px;
+        margin: 32px auto;
+        padding: 0 20px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 28px;
+      }
+      h1, h2 { line-height: 1.25; margin-top: 0; color: var(--text); }
+      h1 { font-size: 2rem; margin-bottom: 0.25rem; }
+      h2 { margin-top: 1.6rem; color: var(--accent); font-size: 1.2rem; }
+      p, li { color: var(--muted); }
+      a { color: var(--accent); }
+      .meta { font-size: 0.95rem; color: var(--muted); margin-bottom: 1.2rem; }
+      .help {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+        margin-top: 12px;
+        background: var(--inner);
+      }
+      .help strong { color: var(--text); }
+      code {
+        background: rgba(255, 255, 255, 0.08);
+        padding: 2px 6px;
+        border-radius: 6px;
+        color: var(--text);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <article class="card">
+        <h1>Support</h1>
+        <p class="meta">RoamLine: Timeline Visualizer Help Center</p>
+
+        <p>
+          Need help importing your Google Maps Timeline, customizing your replay, or reporting a bug?
+          Reach out anytime and we will be happy to help.
+        </p>
+
+        <h2>Contact</h2>
+        <p>
+          Email:
+          <a href="mailto:vishnu32510@gmail.com">vishnu32510@gmail.com</a>
+        </p>
+        <p>Typical response time: 1&ndash;3 business days.</p>
+
+        <h2>How to Export Your Google Maps Timeline</h2>
+        <section class="help">
+          <strong>On iPhone (iOS)</strong>
+          <p>
+            1. Open Google Maps and tap your profile picture.<br />
+            2. Tap <strong>Your Timeline</strong> &rarr; tap <strong>&bull;&bull;&bull;</strong> (top right).<br />
+            3. Tap <strong>Location &amp; privacy settings</strong> &rarr; <strong>Export Timeline data</strong>.<br />
+            4. Save the exported <code>location-history.json</code> or <code>Timeline.json</code> to Files, then select it in RoamLine.
+          </p>
+        </section>
+
+        <section class="help">
+          <strong>On Android</strong>
+          <p>
+            1. Open phone <strong>Settings</strong> &rarr; <strong>Location</strong> &rarr; <strong>Location services</strong>.<br />
+            2. Tap <strong>Timeline</strong> &rarr; <strong>Export Timeline data</strong>.<br />
+            3. Save <code>Timeline.json</code> and upload it directly in RoamLine.
+          </p>
+        </section>
+
+        <section class="help">
+          <strong>Legacy Google Takeout Exports</strong>
+          <p>
+            RoamLine also supports Google Takeout <code>.zip</code> archives, <code>Records.json</code>, and
+            monthly <code>Semantic Location History</code> JSON files.
+          </p>
+        </section>
+
+        <h2>Frequently Asked Questions</h2>
+        <section class="help">
+          <strong>Does RoamLine upload my location history to a server?</strong>
+          <p>
+            No. Everything is parsed and animated 100% locally on your device. RoamLine works completely offline
+            with zero cloud uploads.
+          </p>
+        </section>
+
+        <section class="help">
+          <strong>Can I try the app without a Timeline file?</strong>
+          <p>
+            Yes! Tap <strong>Try 2026 Demo Journey</strong> on the home screen to preview a full multi-country,
+            multi-state animated travel replay right away.
+          </p>
+        </section>
+
+        <section class="help">
+          <strong>How do I record a clean 9:16 Reel?</strong>
+          <p>
+            Tap the video camera icon in the top-right corner to enable <strong>Clean Reel Mode</strong>, which
+            hides the playback controls for clean screen recording. Tap anywhere on the map to bring controls back.
+          </p>
+        </section>
+      </article>
+    </main>
+  </body>
+</html>
