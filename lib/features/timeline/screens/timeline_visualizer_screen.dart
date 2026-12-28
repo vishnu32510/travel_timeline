@@ -224,17 +224,27 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
       final path = await exporter.exportMp4(
         boundaryKey: _stageBoundaryKey,
         filePrefix: 'roamline_reel',
+        maxDurationSeconds: null, // Never cut off — export 100% of trips & states!
         stepFrame: (dt) {
           cubit.advanceFrame(dt, silent: true);
+          final p = cubit.state.overallReplayProgress;
+          final tripNum = (cubit.state.currentTripIndex + 1).clamp(
+            1,
+            cubit.state.trips.isEmpty ? 1 : cubit.state.trips.length,
+          );
+          final totalTrips = cubit.state.trips.length;
+          cubit.updateExportProgress(
+            p,
+            label: cubit.state.isFinished
+                ? 'Holding finale frame…'
+                : 'Encoding Trip $tripNum/$totalTrips… ${(p * 100).round()}%',
+          );
           return !cubit.state.isFinished;
         },
         onProgress: (p) {
-          cubit.updateExportProgress(
-            p,
-            label: p >= 0.96
-                ? 'Finalizing MP4 video…'
-                : 'Encoding MP4 Reel… ${(p * 100).round()}%',
-          );
+          if (p >= 0.98) {
+            cubit.updateExportProgress(p, label: 'Finalizing MP4 video…');
+          }
         },
       );
 

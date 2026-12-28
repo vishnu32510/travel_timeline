@@ -490,12 +490,6 @@ class TimelineCubit extends Cubit<TimelineState> {
     bool startFromBeginning = true,
   }) {
     _announcedUnlocks.clear();
-    final tripsCount = state.trips.length;
-    final autoSpeed = tripsCount <= 4
-        ? 1.2
-        : tripsCount <= 10
-        ? 2.2
-        : 3.8;
     emit(
       state.copyWith(
         isExporting: true,
@@ -504,7 +498,7 @@ class TimelineCubit extends Cubit<TimelineState> {
         isPlaying: false,
         cleanRecordMode: true,
         followCamera: true,
-        speedMultiplier: startFromBeginning ? autoSpeed : state.speedMultiplier,
+        // Preserve the user's chosen speed so full replay exports at their exact pace without cutting off
         isIntroPhase: startFromBeginning ? true : state.isIntroPhase,
         introProgress: startFromBeginning ? 0.0 : state.introProgress,
         currentTripIndex: startFromBeginning ? 0 : state.currentTripIndex,

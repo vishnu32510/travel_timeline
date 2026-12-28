@@ -202,6 +202,29 @@ class TimelineState extends Equatable {
     return ((currentLegIndex + legProgress) / trip.legs.length).clamp(0.0, 1.0);
   }
 
+  /// True overall progress across 100% of trips & legs (0.0 -> 1.0) for MP4 export HUD.
+  double get overallReplayProgress {
+    if (isFinished) return 1.0;
+    if (trips.isEmpty) return isIntroPhase ? introProgress : 1.0;
+    int totalLegs = 0;
+    int completedLegs = 0;
+    for (int t = 0; t < trips.length; t++) {
+      final count = trips[t].legs.length;
+      totalLegs += count;
+      if (!isIntroPhase && t < currentTripIndex) {
+        completedLegs += count;
+      } else if (!isIntroPhase && t == currentTripIndex) {
+        completedLegs += currentLegIndex;
+      }
+    }
+    if (totalLegs <= 0) return 1.0;
+    if (isIntroPhase) return (introProgress * 0.04).clamp(0.0, 0.04);
+    return (0.04 + ((completedLegs + legProgress) / totalLegs) * 0.92).clamp(
+      0.04,
+      0.96,
+    );
+  }
+
   /// Cumulative distance (km) smoothly animated up to the current playhead.
   double get liveDistanceKm {
     final bundle = activeBundle;
