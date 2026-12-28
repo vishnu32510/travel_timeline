@@ -58,7 +58,7 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
     super.initState();
     _cameraAnim = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 950),
+      duration: const Duration(milliseconds: 780),
     )..addListener(_onCameraTick);
 
     _pulseAnim = AnimationController(
@@ -119,7 +119,8 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
     } else if (s.isFinished) {
       key = 'finished_${s.selectedYear}';
     } else {
-      key = 'trip_${s.selectedYear}_${s.currentTripIndex}';
+      // Re-focus & re-zoom smoothly whenever start/destination changes (every leg!)
+      key = 'leg_${s.selectedYear}_${s.currentTripIndex}_${s.currentLegIndex}';
     }
 
     if (key == _lastCameraKey) return;
@@ -168,21 +169,30 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
       return;
     }
 
-    // 3. Active trip: frame home + active trip's route points cleanly
+    // 3. Active leg: dynamically re-center & re-zoom to fit the exact start -> destination leg!
+    final leg = s.activeLeg;
+    if (leg != null) {
+      final pts = <LatLng>[leg.start, leg.end, ...leg.renderPoints];
+      final maxZoom = leg.mode == TravelMode.flight ? 6.8 : 8.6;
+      _framePoints(pts, maxZoom: maxZoom);
+      return;
+    }
+
+    // Fallback to active trip endpoints
     final trip = s.activeTrip;
     if (trip == null) return;
     final pts = <LatLng>[];
-    for (final leg in trip.legs) {
-      pts.add(leg.start);
-      pts.add(leg.end);
+    for (final l in trip.legs) {
+      pts.add(l.start);
+      pts.add(l.end);
     }
-    _framePoints(pts, maxZoom: 6.4);
+    _framePoints(pts, maxZoom: 6.8);
   }
 
-  void _framePoints(List<LatLng> pts, {double maxZoom = 6.5}) {
+  void _framePoints(List<LatLng> pts, {double maxZoom = 7.5}) {
     if (pts.isEmpty) return;
     if (pts.length == 1) {
-      _animateCameraTo(pts.first, 5.2);
+      _animateCameraTo(pts.first, 5.5);
       return;
     }
     double minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
@@ -192,23 +202,25 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
       if (p.longitude < minLng) minLng = p.longitude;
       if (p.longitude > maxLng) maxLng = p.longitude;
     }
-    final center = LatLng((minLat + maxLat) / 2, (minLng + maxLng) / 2);
-    final spanLat = (maxLat - minLat) * 1.45;
-    final spanLng = (maxLng - minLng) * 1.35;
-    final span = math.max(spanLat, spanLng);
-    final zoom = _zoomForSpan(span).clamp(1.7, maxZoom);
-    _animateCameraTo(center, zoom);
+    final centerLat = (minLat + maxLat) / 2;
+    final centerLng = (minLng + maxLng) / 2;
+    final cosLat = math.max(0.25, math.cos(centerLat * math.pi / 180.0));
+
+    // Comfortable framing margin around start, curved arc, and destination
+    final spanLat = math.max(0.35, (maxLat - minLat) * 1.65);
+    final spanLng = math.max(0.35, (maxLng - minLng) * 1.55 / cosLat);
+    final effectiveSpan = math.max(spanLat, spanLng);
+
+    final zoom = _zoomForSpan(effectiveSpan).clamp(1.65, maxZoom);
+    _animateCameraTo(LatLng(centerLat, centerLng), zoom);
   }
 
+  /// Smooth continuous Web Mercator zoom curve so short drives zoom tightly
+  /// in (~8x), domestic flights frame cleanly (~4.5x), and global arcs pull wide (~2x).
   double _zoomForSpan(double degSpan) {
-    if (degSpan <= 1.5) return 7.0;
-    if (degSpan <= 4.0) return 6.0;
-    if (degSpan <= 9.0) return 5.0;
-    if (degSpan <= 18.0) return 4.2;
-    if (degSpan <= 36.0) return 3.4;
-    if (degSpan <= 70.0) return 2.6;
-    if (degSpan <= 125.0) return 2.1;
-    return 1.7;
+    final safeSpan = degSpan.clamp(0.25, 220.0);
+    final continuous = math.log(360.0 / safeSpan) / math.ln2 - 0.15;
+    return continuous.clamp(1.65, 9.2);
   }
 
   void _refreshRelevantStatesIfNeeded(Set<String> focusCountryIsos) {

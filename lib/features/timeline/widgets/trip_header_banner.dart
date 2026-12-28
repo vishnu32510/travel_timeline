@@ -188,8 +188,16 @@ class TripHeaderBanner extends StatelessWidget {
       );
     }
 
+    final leg = state.activeLeg;
+    final routeSubtitle = leg != null
+        ? '${leg.displayOrigin} → ${leg.displayDestination} · ${_formatKm(leg.distanceKm)}'
+        : trip.subtitle;
+    final headlineTitle = leg != null && leg.endLabel.isNotEmpty
+        ? leg.endLabel
+        : trip.destinationTitle;
+
     return Column(
-      key: ValueKey('trip_${trip.index}'),
+      key: ValueKey('trip_${trip.index}_${state.currentLegIndex}'),
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
@@ -203,7 +211,7 @@ class TripHeaderBanner extends StatelessWidget {
         ),
         const SizedBox(height: 3),
         Text(
-          trip.destinationTitle,
+          headlineTitle,
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -217,7 +225,7 @@ class TripHeaderBanner extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          trip.subtitle,
+          routeSubtitle,
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -229,6 +237,17 @@ class TripHeaderBanner extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  static String _formatKm(double km) {
+    final rounded = km.round();
+    final str = rounded.toString();
+    final buf = StringBuffer();
+    for (int i = 0; i < str.length; i++) {
+      if (i > 0 && (str.length - i) % 3 == 0) buf.write(',');
+      buf.write(str[i]);
+    }
+    return '${buf.toString()} km';
   }
 }
 

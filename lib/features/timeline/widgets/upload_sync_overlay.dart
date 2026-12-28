@@ -315,7 +315,8 @@ class _PrivacyBadge extends StatelessWidget {
   }
 }
 
-/// Modal bottom sheet showing quick steps to export Timeline.json on iOS & Android.
+/// Modal bottom sheet showing an animated walkthrough GIF + quick steps
+/// to export Timeline.json on iOS & Android.
 class ExportGuideSheet extends StatelessWidget {
   final AtlasPalette palette;
 
@@ -323,7 +324,9 @@ class ExportGuideSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final maxH = MediaQuery.sizeOf(context).height * 0.86;
     return Container(
+      constraints: BoxConstraints(maxHeight: maxH),
       decoration: BoxDecoration(
         color: palette.chromeBg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -331,59 +334,97 @@ class ExportGuideSheet extends StatelessWidget {
           top: BorderSide(color: palette.accentGold.withValues(alpha: 0.25)),
         ),
       ),
-      padding: const EdgeInsets.fromLTRB(22, 14, 22, 28),
+      padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: palette.progressTrack,
-                  borderRadius: BorderRadius.circular(2),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.progressTrack,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'Export Google Maps Timeline',
-              style: TextStyle(
-                color: palette.chromeTextPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
+              const SizedBox(height: 16),
+              Text(
+                'How to Export Google Maps Timeline',
+                style: TextStyle(
+                  color: palette.chromeTextPrimary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
-            _StepBlock(
-              title: 'On iPhone (iOS)',
-              steps:
-                  '1. Open Google Maps → Tap your profile photo\n'
-                  '2. Go to Your Timeline → Tap ••• (top right)\n'
-                  '3. Location & privacy settings → Export Timeline data\n'
-                  '4. Save Timeline.json / location-history.json to Files',
-              palette: palette,
-            ),
-            const SizedBox(height: 12),
-            _StepBlock(
-              title: 'On Android',
-              steps:
-                  '1. Open Phone Settings → Location → Location services\n'
-                  '2. Tap Timeline → Export Timeline data\n'
-                  '3. Save Timeline.json and upload it here',
-              palette: palette,
-            ),
-            const SizedBox(height: 12),
-            _StepBlock(
-              title: 'Legacy Google Takeout',
-              steps:
-                  'Also supports Takeout .zip archives, Records.json, and Semantic Location History JSON files.',
-              palette: palette,
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                'Watch the 3-step walkthrough below, then pick your saved JSON file.',
+                style: TextStyle(
+                  color: palette.chromeTextSecondary,
+                  fontSize: 12.5,
+                ),
+              ),
+              const SizedBox(height: 14),
+              // Animated PII-free 3-step GIF walkthrough
+              Center(
+                child: Container(
+                  constraints: const BoxConstraints(maxHeight: 390),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: palette.accentGold.withValues(alpha: 0.4),
+                      width: 1.4,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.35),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18.5),
+                    child: Image.asset(
+                      'assets/images/export_guide_ios.gif',
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              _StepBlock(
+                title: 'On iPhone (iOS Google Maps)',
+                steps:
+                    '1. Open Google Maps → Tap your profile photo (top right)\n'
+                    '2. Scroll down and tap Settings\n'
+                    '3. Tap Location & privacy\n'
+                    '4. Tap Export Timeline data → Save JSON to Files',
+                palette: palette,
+              ),
+              const SizedBox(height: 12),
+              _StepBlock(
+                title: 'On Android',
+                steps:
+                    '1. Open Phone Settings → Location → Location services\n'
+                    '2. Tap Timeline → Export Timeline data\n'
+                    '3. Save Timeline.json and upload it here',
+                palette: palette,
+              ),
+              const SizedBox(height: 12),
+              _StepBlock(
+                title: 'Legacy Google Takeout',
+                steps:
+                    'Also supports Takeout .zip archives, Records.json, and Semantic Location History JSON files.',
+                palette: palette,
+              ),
+            ],
+          ),
         ),
       ),
     );
