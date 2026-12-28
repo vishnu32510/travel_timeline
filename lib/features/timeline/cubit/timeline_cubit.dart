@@ -485,9 +485,21 @@ class TimelineCubit extends Cubit<TimelineState> {
     );
   }
 
+  /// Computes total duration (seconds) at 1x speed for all trips in the active window.
+  double estimateTotalReplaySecondsAt1x() {
+    double total = 1.6; // Intro splash
+    for (final trip in state.trips) {
+      for (final leg in trip.legs) {
+        total += leg.mode.name == 'flight' ? 1.85 : 1.2;
+      }
+    }
+    return total;
+  }
+
   void beginExportMode({
     required String label,
     bool startFromBeginning = true,
+    double? overrideSpeed,
   }) {
     _announcedUnlocks.clear();
     emit(
@@ -498,7 +510,7 @@ class TimelineCubit extends Cubit<TimelineState> {
         isPlaying: false,
         cleanRecordMode: true,
         followCamera: true,
-        // Preserve the user's chosen speed so full replay exports at their exact pace without cutting off
+        speedMultiplier: overrideSpeed ?? state.speedMultiplier,
         isIntroPhase: startFromBeginning ? true : state.isIntroPhase,
         introProgress: startFromBeginning ? 0.0 : state.introProgress,
         currentTripIndex: startFromBeginning ? 0 : state.currentTripIndex,

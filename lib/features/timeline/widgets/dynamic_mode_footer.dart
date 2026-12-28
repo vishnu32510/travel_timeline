@@ -14,6 +14,7 @@ class DynamicModeFooter extends StatelessWidget {
   final AtlasPalette palette;
   final VoidCallback onTogglePlayPause;
   final VoidCallback onReplay;
+  final VoidCallback onSkipToEnd;
   final VoidCallback onCycleSpeed;
   final VoidCallback onToggleFollow;
   final ValueChanged<int> onJumpToTrip;
@@ -25,6 +26,7 @@ class DynamicModeFooter extends StatelessWidget {
     required this.palette,
     required this.onTogglePlayPause,
     required this.onReplay,
+    required this.onSkipToEnd,
     required this.onCycleSpeed,
     required this.onToggleFollow,
     required this.onJumpToTrip,
@@ -206,11 +208,20 @@ class DynamicModeFooter extends StatelessWidget {
                 // Replay button
                 _MiniControlBtn(
                   icon: Icons.replay_rounded,
-                  tooltip: 'Replay',
+                  tooltip: 'Replay from start',
                   palette: palette,
                   onTap: onReplay,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
+                // Skip straight to full conquered map (no need to wait for replay!)
+                _MiniControlBtn(
+                  icon: Icons.skip_next_rounded,
+                  tooltip: 'Show Full Conquered Map',
+                  active: state.isFinished,
+                  palette: palette,
+                  onTap: onSkipToEnd,
+                ),
+                const SizedBox(width: 5),
                 // Play / Pause primary pill
                 InkWell(
                   onTap: onTogglePlayPause,

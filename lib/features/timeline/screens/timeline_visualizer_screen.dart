@@ -143,22 +143,37 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
               const SizedBox(height: 16),
               if (exporter.supportsNativeMp4) ...[
                 _ExportActionTile(
-                  icon: Icons.movie_creation_outlined,
-                  title: 'Export Reel Video (MP4)',
-                  subtitle: 'Full animated replay · Saves to Photos & opens Share',
+                  icon: Icons.bolt_rounded,
+                  title: 'Fast Reel Video (MP4 · All Trips)',
+                  subtitle:
+                      'Exports 100% of trips & states in a crisp ~15–22s Reel',
                   highlighted: true,
                   palette: palette,
                   onTap: () {
                     Navigator.pop(ctx);
-                    _runMp4Export();
+                    _runMp4Export(fastReel: true);
+                  },
+                ),
+                const SizedBox(height: 10),
+                _ExportActionTile(
+                  icon: Icons.movie_creation_outlined,
+                  title: 'Full-Length Video (MP4 · Current Speed)',
+                  subtitle:
+                      'Uncompressed pace across every trip — never cuts off',
+                  highlighted: false,
+                  palette: palette,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _runMp4Export(fastReel: false);
                   },
                 ),
                 const SizedBox(height: 10),
               ],
               _ExportActionTile(
                 icon: Icons.image_outlined,
-                title: 'Share Summary Card (PNG)',
-                subtitle: 'Crisp snapshot of your conquered map & stats',
+                title: 'Instant Full Map Card (PNG)',
+                subtitle:
+                    'Immediately captures ALL conquered states & stats — no wait',
                 highlighted: !exporter.supportsNativeMp4,
                 palette: palette,
                 onTap: () {
@@ -208,18 +223,26 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
     }
   }
 
-  Future<void> _runMp4Export() async {
+  Future<void> _runMp4Export({required bool fastReel}) async {
     final cubit = context.read<TimelineCubit>();
     final exporter = getIt<IVideoExportService>();
     final prevClean = cubit.state.cleanRecordMode;
     final prevSpeed = cubit.state.speedMultiplier;
 
+    double? exportSpeed;
+    if (fastReel) {
+      final totalAt1x = cubit.estimateTotalReplaySecondsAt1x();
+      final targetVideoSec = (totalAt1x * 0.45).clamp(10.0, 22.0);
+      exportSpeed = (totalAt1x / targetVideoSec).clamp(1.0, 8.0);
+    }
+
     try {
       cubit.beginExportMode(
         label: 'Encoding MP4 Reel…',
         startFromBeginning: true,
+        overrideSpeed: exportSpeed,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 350));
+      await Future<void>.delayed(const Duration(milliseconds: 220));
 
       final path = await exporter.exportMp4(
         boundaryKey: _stageBoundaryKey,
@@ -536,6 +559,7 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
                               palette: palette,
                               onTogglePlayPause: cubit.togglePlayPause,
                               onReplay: cubit.replay,
+                              onSkipToEnd: cubit.jumpToSummaryState,
                               onCycleSpeed: cubit.cycleSpeed,
                               onToggleFollow: cubit.toggleFollowCamera,
                               onJumpToTrip: cubit.jumpToTrip,
