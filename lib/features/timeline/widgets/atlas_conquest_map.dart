@@ -6,7 +6,6 @@ import 'package:flutter/scheduler.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../cubit/timeline_state.dart';
-import '../models/geo_territory.dart';
 import '../models/travel_mode.dart';
 import '../models/travel_trip.dart';
 
@@ -351,27 +350,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
                     PolylineLayer(polylines: routePolylines),
                   if (markers.isNotEmpty) MarkerLayer(markers: markers),
                 ],
-              ),
-
-              // Top-center territory unlock celebration banner (auto-dismisses after 2.2s)
-              Positioned(
-                top: 12,
-                left: 16,
-                right: 16,
-                child: Center(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 260),
-                    child:
-                        (s.activeUnlockToast != null &&
-                            s.status == TimelineLoadStatus.ready)
-                        ? _UnlockBannerPill(
-                            key: ValueKey(s.activeUnlockToast!.territoryId),
-                            event: s.activeUnlockToast!,
-                            palette: p,
-                          )
-                        : const SizedBox.shrink(key: ValueKey('empty_toast')),
-                  ),
-                ),
               ),
 
               // Bottom-center tappable rolling Distance Odometer Pill (switches km <-> mi!)
@@ -762,54 +740,6 @@ class _DistanceOdometerPill extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _UnlockBannerPill extends StatelessWidget {
-  final TerritoryUnlockEvent event;
-  final AtlasPalette palette;
-
-  const _UnlockBannerPill({
-    super.key,
-    required this.event,
-    required this.palette,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-      decoration: BoxDecoration(
-        color: palette.chromeBg.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: palette.accentGold.withValues(alpha: 0.65),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(event.flagEmoji, style: const TextStyle(fontSize: 15)),
-          const SizedBox(width: 7),
-          Text(
-            '${event.name} unlocked!',
-            style: TextStyle(
-              color: palette.accentGold,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
       ),
     );
   }
