@@ -1,9 +1,9 @@
+import 'package:code_store_geo/code_store_geo.dart';
 import 'package:code_store_theme/code_store_theme.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:travel_timeline/core/theme/app_theme.dart';
 import 'package:travel_timeline/features/timeline/cubit/timeline_cubit.dart';
-import 'package:travel_timeline/features/timeline/data/geo_territory_index.dart';
 import 'package:travel_timeline/main.dart';
 
 void main() {

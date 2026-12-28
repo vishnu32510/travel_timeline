@@ -1,5 +1,8 @@
 import 'package:code_store_core/code_store_core.dart';
-import 'package:code_store_theme/code_store_theme.dart';
+import 'package:code_store_geo/code_store_geo.dart';
+import 'package:code_store_share/code_store_share.dart';
+import 'package:code_store_theme/code_store_theme.dart' hide AtlasPalette;
+import 'package:code_store_video_export/code_store_video_export.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,8 +10,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/theme/app_theme.dart';
 import '../cubit/timeline_cubit.dart';
 import '../cubit/timeline_state.dart';
-import '../data/reel_export_service.dart';
-import '../models/geo_territory.dart';
 import '../widgets/atlas_conquest_map.dart';
 import '../widgets/dynamic_mode_footer.dart';
 import '../widgets/territory_passport_sheet.dart';
@@ -93,7 +94,7 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
   }
 
   void _showExportAndShareSheet(BuildContext context, AtlasPalette palette) {
-    final exporter = getIt<ReelExportService>();
+    final exporter = getIt<IVideoExportService>();
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -174,7 +175,7 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
 
   Future<void> _runPngSummaryExport() async {
     final cubit = context.read<TimelineCubit>();
-    final exporter = getIt<ReelExportService>();
+    final exporter = getIt<IVideoExportService>();
     final prevClean = cubit.state.cleanRecordMode;
     final prevSpeed = cubit.state.speedMultiplier;
 
@@ -184,17 +185,20 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
         startFromBeginning: false,
       );
       cubit.jumpToSummaryState();
-      // Give the map camera ~900ms to frame all conquered territories cleanly
       await Future<void>.delayed(const Duration(milliseconds: 950));
-      final path = await exporter.captureSummaryPng(
+      final path = await exporter.capturePng(
         boundaryKey: _stageBoundaryKey,
+        filePrefix: 'roamline_summary',
       );
       cubit.endExportMode(
         restoreCleanMode: prevClean,
         restoreSpeed: prevSpeed,
       );
       getIt<IToastService>().showSuccess('Summary card saved to Photos!');
-      await exporter.shareExportedFile(path, isVideo: false);
+      await getIt<IShareService>().shareFiles(
+        filePaths: [path],
+        text: 'My unlocked states & countries on RoamLine',
+      );
     } catch (e) {
       cubit.endExportMode(
         restoreCleanMode: prevClean,
@@ -206,7 +210,7 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
 
   Future<void> _runMp4Export() async {
     final cubit = context.read<TimelineCubit>();
-    final exporter = getIt<ReelExportService>();
+    final exporter = getIt<IVideoExportService>();
     final prevClean = cubit.state.cleanRecordMode;
     final prevSpeed = cubit.state.speedMultiplier;
 
@@ -215,11 +219,11 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
         label: 'Encoding MP4 Reel…',
         startFromBeginning: true,
       );
-      // Let intro camera settle briefly before frame 0
       await Future<void>.delayed(const Duration(milliseconds: 350));
 
-      final path = await exporter.exportReelMp4(
+      final path = await exporter.exportMp4(
         boundaryKey: _stageBoundaryKey,
+        filePrefix: 'roamline_reel',
         stepFrame: (dt) {
           cubit.advanceFrame(dt, silent: true);
           return !cubit.state.isFinished;
@@ -241,7 +245,10 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
 
       if (path != null) {
         getIt<IToastService>().showSuccess('Reel MP4 saved to Photos!');
-        await exporter.shareExportedFile(path, isVideo: true);
+        await getIt<IShareService>().shareFiles(
+          filePaths: [path],
+          text: 'My travel replay on RoamLine: Timeline Visualizer',
+        );
       }
     } catch (e) {
       cubit.endExportMode(
@@ -610,7 +617,7 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
                                 ),
                                 TextButton(
                                   onPressed: () {
-                                    getIt<ReelExportService>().cancelExport();
+                                    getIt<IVideoExportService>().cancelExport();
                                   },
                                   style: TextButton.styleFrom(
                                     visualDensity: VisualDensity.compact,

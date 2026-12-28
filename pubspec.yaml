@@ -11,30 +11,44 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # Reused modular packages from code_store
+  # Reusable modular packages consumed directly from code_store via git
   code_store_core:
-    path: packages/code_store_core
+    git:
+      url: https://github.com/vishnu32510/code_store.git
+      ref: main
+      path: packages/code_store_core
   code_store_theme:
-    path: packages/code_store_theme
+    git:
+      url: https://github.com/vishnu32510/code_store.git
+      ref: main
+      path: packages/code_store_theme
   code_store_share:
-    path: packages/code_store_share
+    git:
+      url: https://github.com/vishnu32510/code_store.git
+      ref: main
+      path: packages/code_store_share
+  code_store_video_export:
+    git:
+      url: https://github.com/vishnu32510/code_store.git
+      ref: main
+      path: packages/code_store_video_export
+  code_store_geo:
+    git:
+      url: https://github.com/vishnu32510/code_store.git
+      ref: main
+      path: packages/code_store_geo
+  code_store_file_import:
+    git:
+      url: https://github.com/vishnu32510/code_store.git
+      ref: main
+      path: packages/code_store_file_import
 
-  # State management & DI
+  # State management & formatting
   bloc: ^9.2.1
   flutter_bloc: ^9.1.1
   equatable: ^2.1.0
   get_it: ^9.2.1
   intl: ^0.20.2
-
-  # Map engine (zero API keys)
-  flutter_map: ^8.2.2
-  latlong2: ^0.9.1
-
-  # File import, archive extraction & gallery save
-  file_picker: ^13.6.3
-  archive: ^4.0.4
-  path_provider: ^2.1.5
-  gal: ^2.3.3
 
   cupertino_icons: ^1.0.8
 
@@ -48,7 +62,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/geo/
     - assets/sample/
     - assets/icon/
     - assets/images/

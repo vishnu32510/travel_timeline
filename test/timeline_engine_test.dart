@@ -1,25 +1,20 @@
 import 'dart:io';
 
+import 'package:code_store_geo/code_store_geo.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:travel_timeline/features/timeline/cubit/timeline_state.dart';
-import 'package:travel_timeline/features/timeline/data/geo_territory_index.dart';
-import 'package:travel_timeline/features/timeline/data/route_geometry.dart';
 import 'package:travel_timeline/features/timeline/data/timeline_json_parser.dart';
 import 'package:travel_timeline/features/timeline/data/trip_builder.dart';
 import 'package:travel_timeline/features/timeline/models/travel_mode.dart';
 import 'package:travel_timeline/features/timeline/models/travel_trip.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late GeoTerritoryIndex geo;
 
-  setUpAll(() {
-    geo = GeoTerritoryIndex()
-      ..loadFromJsonStrings(
-        countriesJson: File('assets/geo/countries.json').readAsStringSync(),
-        statesJson: File('assets/geo/states.json').readAsStringSync(),
-        placesJson: File('assets/geo/places_airports.json').readAsStringSync(),
-      );
+  setUpAll(() async {
+    geo = GeoTerritoryIndex();
+    await geo.ensureLoaded();
   });
 
   group('GeoTerritoryIndex (Offline PIP + Cities + Airports)', () {
@@ -189,12 +184,12 @@ void main() {
 
   group('RouteGeometry', () {
     test('generates smooth flight arc and samples head position', () {
-      final arc = RouteGeometry.generateFlightArc(
+      final arc = GeoRouteGeometry.generateFlightArc(
         const LatLng(44.8848, -93.2223),
         const LatLng(32.1161, -110.9410),
       );
       expect(arc.length, greaterThan(20));
-      final mid = RouteGeometry.sampleAtProgress(arc, 0.5);
+      final mid = GeoRouteGeometry.sampleAtProgress(arc, 0.5);
       expect(mid.visiblePoints.length, greaterThan(5));
       expect(mid.headPosition.latitude, inInclusiveRange(32.0, 45.0));
     });

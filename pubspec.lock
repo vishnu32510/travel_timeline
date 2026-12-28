@@ -18,7 +18,7 @@ packages:
     source: hosted
     version: "2.0.3"
   archive:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: archive
       sha256: "391f231752160a87b9952569cbc03a4001a7bd8782fa9429ea6c4bde077af9b9"
@@ -101,22 +101,55 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/code_store_core"
-      relative: true
-    source: path
+      ref: main
+      resolved-ref: c41dead717bc3973b280b04671f56e52ffb28167
+      url: "https://github.com/vishnu32510/code_store.git"
+    source: git
+    version: "1.0.0"
+  code_store_file_import:
+    dependency: "direct main"
+    description:
+      path: "packages/code_store_file_import"
+      ref: main
+      resolved-ref: c41dead717bc3973b280b04671f56e52ffb28167
+      url: "https://github.com/vishnu32510/code_store.git"
+    source: git
+    version: "1.0.0"
+  code_store_geo:
+    dependency: "direct main"
+    description:
+      path: "packages/code_store_geo"
+      ref: main
+      resolved-ref: c41dead717bc3973b280b04671f56e52ffb28167
+      url: "https://github.com/vishnu32510/code_store.git"
+    source: git
     version: "1.0.0"
   code_store_share:
     dependency: "direct main"
     description:
       path: "packages/code_store_share"
-      relative: true
-    source: path
+      ref: main
+      resolved-ref: c41dead717bc3973b280b04671f56e52ffb28167
+      url: "https://github.com/vishnu32510/code_store.git"
+    source: git
     version: "1.0.0"
   code_store_theme:
     dependency: "direct main"
     description:
       path: "packages/code_store_theme"
-      relative: true
-    source: path
+      ref: main
+      resolved-ref: c41dead717bc3973b280b04671f56e52ffb28167
+      url: "https://github.com/vishnu32510/code_store.git"
+    source: git
+    version: "1.0.0"
+  code_store_video_export:
+    dependency: "direct main"
+    description:
+      path: "packages/code_store_video_export"
+      ref: main
+      resolved-ref: c41dead717bc3973b280b04671f56e52ffb28167
+      url: "https://github.com/vishnu32510/code_store.git"
+    source: git
     version: "1.0.0"
   collection:
     dependency: transitive
@@ -239,7 +272,7 @@ packages:
     source: hosted
     version: "7.0.1"
   file_picker:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: file_picker
       sha256: "97854995ab7735490bb57036332a65f035810141d370676ddec816fd361b2e38"
@@ -316,7 +349,7 @@ packages:
     source: hosted
     version: "6.0.0"
   flutter_map:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: flutter_map
       sha256: "03964e00eb62e4a067065dab6863dca444991d8e6b14676d321e2e2cbd9da4a6"
@@ -342,7 +375,7 @@ packages:
     source: sdk
     version: "0.0.0"
   gal:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: gal
       sha256: f71e79840fe023a21f2f949771375444b6efcd34b9e625d5f4f5504971380a77
@@ -438,7 +471,7 @@ packages:
     source: hosted
     version: "4.12.0"
   latlong2:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: latlong2
       sha256: "98227922caf49e6056f91b6c56945ea1c7b166f28ffcd5fb8e72fc0b453cc8fe"
@@ -566,7 +599,7 @@ packages:
     source: hosted
     version: "1.9.1"
   path_provider:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: path_provider
       sha256: "0c96a414722bb63f2aa059adef62ff675bb019630b02d45813aedd09669fd413"

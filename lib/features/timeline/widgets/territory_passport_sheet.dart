@@ -1,11 +1,10 @@
+import 'package:code_store_geo/code_store_geo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../cubit/timeline_cubit.dart';
 import '../cubit/timeline_state.dart';
-import '../data/geo_territory_index.dart';
-import '../models/geo_territory.dart';
 
 /// Interactive Territory Passport sheet showing:
 /// - % of World conquered (out of 195 countries)

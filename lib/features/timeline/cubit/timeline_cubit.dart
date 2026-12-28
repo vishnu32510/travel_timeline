@@ -1,23 +1,58 @@
-import 'dart:isolate';
-
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
+import 'package:code_store_file_import/code_store_file_import.dart';
+import 'package:code_store_geo/code_store_geo.dart';
 import 'package:flutter/services.dart' show HapticFeedback, rootBundle;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/app_constants.dart';
-import '../data/geo_territory_index.dart';
-import '../data/timeline_cache_service.dart';
 import '../data/timeline_json_parser.dart';
 import '../data/trip_builder.dart';
 import '../models/geo_territory.dart';
 import '../models/travel_trip.dart';
 import 'timeline_state.dart';
 
+class _CachedTimelinePayload {
+  final TimelineDataset dataset;
+  final int? selectedYear;
+  final bool useMiles;
+  final Set<String> excludedTerritoryIds;
+  final HomeBaseInfo? homeBaseOverride;
+
+  const _CachedTimelinePayload({
+    required this.dataset,
+    required this.selectedYear,
+    required this.useMiles,
+    required this.excludedTerritoryIds,
+    this.homeBaseOverride,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'v': 1,
+    'ds': dataset.toJson(),
+    'sy': selectedYear,
+    'mi': useMiles,
+    'ex': excludedTerritoryIds.toList(),
+    if (homeBaseOverride != null) 'hbo': homeBaseOverride!.toJson(),
+  };
+
+  factory _CachedTimelinePayload.fromJson(Map<String, dynamic> map) =>
+      _CachedTimelinePayload(
+        dataset: TimelineDataset.fromJson(map['ds'] as Map<String, dynamic>),
+        selectedYear: map['sy'] as int?,
+        useMiles: (map['mi'] as bool?) ?? false,
+        excludedTerritoryIds: ((map['ex'] as List<dynamic>?) ?? const [])
+            .cast<String>()
+            .toSet(),
+        homeBaseOverride: map['hbo'] != null
+            ? HomeBaseInfo.fromJson(map['hbo'] as Map<String, dynamic>)
+            : null,
+      );
+}
+
 class TimelineCubit extends Cubit<TimelineState> {
   final GeoTerritoryIndex _geoIndex;
-  final TimelineCacheService _cacheService;
+  final IFileImportService _fileImport;
+  final LocalJsonCacheService<_CachedTimelinePayload> _cache;
 
   String? _countriesJson;
   String? _statesJson;
@@ -27,8 +62,13 @@ class TimelineCubit extends Cubit<TimelineState> {
 
   TimelineCubit(
     this._geoIndex, {
-    TimelineCacheService? cacheService,
-  }) : _cacheService = cacheService ?? TimelineCacheService(),
+    IFileImportService? fileImport,
+  }) : _fileImport = fileImport ?? FileImportService(),
+       _cache = LocalJsonCacheService<_CachedTimelinePayload>(
+         fileName: 'roamline_cached_timeline_v1.json',
+         toJson: (v) => v.toJson(),
+         fromJson: _CachedTimelinePayload.fromJson,
+       ),
        super(const TimelineState());
 
   GeoTerritoryIndex get geoIndex => _geoIndex;
@@ -36,7 +76,7 @@ class TimelineCubit extends Cubit<TimelineState> {
   Future<void> initialize() async {
     try {
       await _ensureGeoAssetsLoaded();
-      final cached = await _cacheService.load();
+      final cached = await _cache.load();
       if (cached != null && cached.dataset.yearBundles.isNotEmpty) {
         emit(
           state.copyWith(
@@ -94,8 +134,8 @@ class TimelineCubit extends Cubit<TimelineState> {
   Future<void> _persistSnapshot() async {
     final ds = state.dataset;
     if (ds == null) return;
-    await _cacheService.save(
-      CachedTimelineSnapshot(
+    await _cache.save(
+      _CachedTimelinePayload(
         dataset: ds,
         selectedYear: state.selectedYear,
         useMiles: state.useMiles,
@@ -105,27 +145,17 @@ class TimelineCubit extends Cubit<TimelineState> {
     );
   }
 
-  /// Opens the native file picker for `.json` or `.zip` Google Maps Timeline files.
   Future<void> pickAndSyncTimelineFile() async {
     try {
-      final picked = await FilePicker.pickFile(
-        type: FileType.custom,
+      final picked = await _fileImport.pickFile(
         allowedExtensions: const ['json', 'zip'],
       );
       if (picked == null) return;
-
-      final bytes = await picked.readAsBytes();
-      if (bytes.isEmpty) {
-        emit(
-          state.copyWith(
-            status: TimelineLoadStatus.error,
-            errorMessage: 'The selected file is empty.',
-          ),
-        );
-        return;
-      }
-
-      await syncFromBytes(bytes, sourceName: picked.name, persistLocally: true);
+      await syncFromBytes(
+        picked.bytes,
+        sourceName: picked.name,
+        persistLocally: true,
+      );
     } catch (e) {
       emit(
         state.copyWith(
@@ -136,7 +166,6 @@ class TimelineCubit extends Cubit<TimelineState> {
     }
   }
 
-  /// Loads the bundled multi-trip 2026 demo timeline for instant preview.
   Future<void> loadDemoTimeline() async {
     try {
       final data = await rootBundle.load(AppConstants.demoTimelineAsset);
@@ -156,7 +185,6 @@ class TimelineCubit extends Cubit<TimelineState> {
     }
   }
 
-  /// Parses & analyzes raw Google Maps Timeline bytes off the UI thread.
   Future<void> syncFromBytes(
     Uint8List bytes, {
     required String sourceName,
@@ -184,33 +212,20 @@ class TimelineCubit extends Cubit<TimelineState> {
       final statesJson = _statesJson!;
       final placesJson = _placesJson!;
 
-      final TimelineDataset dataset;
-      if (kIsWeb) {
+      final dataset = await _fileImport.runOffMainThread(() {
+        final isoGeo = GeoTerritoryIndex()
+          ..loadFromJsonStrings(
+            countriesJson: countriesJson,
+            statesJson: statesJson,
+            placesJson: placesJson,
+          );
         final raw = TimelineJsonParser.parseBytes(bytes, fileName: sourceName);
-        dataset = TripBuilder.build(
+        return TripBuilder.build(
           raw: raw,
-          geo: _geoIndex,
+          geo: isoGeo,
           sourceName: sourceName,
         );
-      } else {
-        dataset = await Isolate.run(() {
-          final isoGeo = GeoTerritoryIndex()
-            ..loadFromJsonStrings(
-              countriesJson: countriesJson,
-              statesJson: statesJson,
-              placesJson: placesJson,
-            );
-          final raw = TimelineJsonParser.parseBytes(
-            bytes,
-            fileName: sourceName,
-          );
-          return TripBuilder.build(
-            raw: raw,
-            geo: isoGeo,
-            sourceName: sourceName,
-          );
-        });
-      }
+      });
 
       if (dataset.yearBundles.isEmpty) {
         emit(
@@ -267,7 +282,6 @@ class TimelineCubit extends Cubit<TimelineState> {
     }
   }
 
-  /// Switches between years (e.g., 2026, 2025, ..., or `null` for All Time).
   void selectYear(int? year) {
     if (state.dataset == null) return;
     _announcedUnlocks.clear();
@@ -289,7 +303,6 @@ class TimelineCubit extends Cubit<TimelineState> {
     if (state.isCachedLocal) _persistSnapshot();
   }
 
-  /// Applies a custom vacation date range filter (e.g., "Nov 1 – Nov 14, 2026").
   void setCustomDateRange(DateTime start, DateTime end) {
     if (state.dataset == null) return;
     _announcedUnlocks.clear();
@@ -327,7 +340,6 @@ class TimelineCubit extends Cubit<TimelineState> {
     );
   }
 
-  /// Overrides the Home Base city using any offline city from our bundled atlas.
   void setHomeBaseFromCity(OfflineCity city) {
     final loc = LatLng(city.lat, city.lng);
     final st = _geoIndex.lookupState(loc);
@@ -350,14 +362,12 @@ class TimelineCubit extends Cubit<TimelineState> {
     if (state.isCachedLocal) _persistSnapshot();
   }
 
-  /// Toggles kilometers vs miles on the floating distance pill & trip subtitles.
   void toggleDistanceUnit() {
     HapticFeedback.selectionClick();
     emit(state.copyWith(useMiles: !state.useMiles));
     if (state.isCachedLocal) _persistSnapshot();
   }
 
-  /// Called on each frame (~60fps) by the screen's Ticker while `isPlaying` is true.
   void advanceFrame(double dtSeconds, {bool silent = false}) {
     if ((!state.isPlaying && !silent) ||
         state.status != TimelineLoadStatus.ready) {
@@ -371,7 +381,6 @@ class TimelineCubit extends Cubit<TimelineState> {
 
     final speed = state.speedMultiplier;
 
-    // 1. Brief intro splash ("My 2026 on the map") before launching Trip 1
     if (state.isIntroPhase) {
       const introDurationSec = 1.6;
       final nextIntro =
@@ -404,16 +413,13 @@ class TimelineCubit extends Cubit<TimelineState> {
     final nextProgress =
         state.legProgress + (dtSeconds * speed) / legDurationSec;
 
-    // Trigger unlock toast + subtle haptic tick when conquering a new state/country
     TerritoryUnlockEvent? toast = state.activeUnlockToast;
     if (nextProgress >= 0.82 && trip.newlyUnlocked.isNotEmpty) {
       for (final u in trip.newlyUnlocked) {
         if (state.excludedTerritoryIds.contains(u.territoryId)) continue;
         if (_announcedUnlocks.add(u.territoryId)) {
           toast = u;
-          if (!silent) {
-            HapticFeedback.mediumImpact();
-          }
+          if (!silent) HapticFeedback.mediumImpact();
           break;
         }
       }
@@ -457,11 +463,12 @@ class TimelineCubit extends Cubit<TimelineState> {
     );
   }
 
-  /// Prepares deterministic clean-mode export state (paused from live Ticker).
-  void beginExportMode({required String label, bool startFromBeginning = true}) {
+  void beginExportMode({
+    required String label,
+    bool startFromBeginning = true,
+  }) {
     _announcedUnlocks.clear();
     final tripsCount = state.trips.length;
-    // Automatically pace export speed so the full replay fits smoothly inside ~12-16s
     final autoSpeed = tripsCount <= 4
         ? 1.2
         : tripsCount <= 10
@@ -511,7 +518,6 @@ class TimelineCubit extends Cubit<TimelineState> {
     );
   }
 
-  /// Jumps directly to the completed summary state (for crisp PNG summary card export).
   void jumpToSummaryState() {
     emit(
       state.copyWith(
@@ -656,9 +662,8 @@ class TimelineCubit extends Cubit<TimelineState> {
     if (state.isCachedLocal) _persistSnapshot();
   }
 
-  /// Clears saved local cache & returns cleanly to the upload screen.
   Future<void> clearSavedDataAndReset() async {
-    await _cacheService.clear();
+    await _cache.clear();
     _announcedUnlocks.clear();
     emit(
       TimelineState(
@@ -675,7 +680,6 @@ class TimelineCubit extends Cubit<TimelineState> {
       TimelineState(
         status: TimelineLoadStatus.idle,
         geoReady: state.geoReady,
-        useMiles: state.useMiles,
       ),
     );
   }

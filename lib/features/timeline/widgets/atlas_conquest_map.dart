@@ -1,13 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:code_store_geo/code_store_geo.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../cubit/timeline_state.dart';
-import '../data/geo_territory_index.dart';
-import '../data/route_geometry.dart';
 import '../models/geo_territory.dart';
 import '../models/travel_mode.dart';
 import '../models/travel_trip.dart';
@@ -149,7 +146,10 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
         return;
       }
       if (homeCountry != null) {
-        final span = GeoTerritoryIndex.spanDegrees(homeCountry.bbox);
+        final span = math.max(
+          homeCountry.bbox.maxLat - homeCountry.bbox.minLat,
+          homeCountry.bbox.maxLng - homeCountry.bbox.minLng,
+        );
         final zoom = _zoomForSpan(span).clamp(2.8, 5.8);
         _animateCameraTo(bundle.homeBase.location, zoom);
         return;
@@ -462,7 +462,7 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
       if (leg.renderPoints.length < 2) continue;
       final isFlight = leg.mode == TravelMode.flight;
       final pts = (l == s.currentLegIndex)
-          ? RouteGeometry.sampleAtProgress(
+          ? GeoRouteGeometry.sampleAtProgress(
               leg.renderPoints,
               s.legProgress,
             ).visiblePoints
@@ -569,7 +569,7 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
 
     // 4. Moving Vehicle Head Icon (✈️ / 🚗 / 🏍️ / 🚆 / 🚌 / ⛴️)
     if (leg.renderPoints.length >= 2) {
-      final sample = RouteGeometry.sampleAtProgress(
+      final sample = GeoRouteGeometry.sampleAtProgress(
         leg.renderPoints,
         s.legProgress,
       );

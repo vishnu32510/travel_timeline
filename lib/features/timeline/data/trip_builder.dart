@@ -1,13 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:latlong2/latlong.dart';
+import 'package:code_store_geo/code_store_geo.dart';
 
 import '../../../core/config/app_constants.dart';
 import '../models/geo_territory.dart';
 import '../models/travel_mode.dart';
 import '../models/travel_trip.dart';
-import 'geo_territory_index.dart';
-import 'route_geometry.dart';
 import 'timeline_json_parser.dart';
 
 /// Builds year-by-year + All-Time [TimelineDataset] with:
@@ -92,7 +90,7 @@ class TripBuilder {
     // and infer flights when an `unknown` leg spans >420 km quickly.
     final significantActs = <RawActivity>[];
     for (final act in activities) {
-      final straightKm = RouteGeometry.haversineKm(act.start, act.end);
+      final straightKm = GeoRouteGeometry.haversineKm(act.start, act.end);
       final effectiveKm = math.max(act.distanceKm, straightKm);
 
       var mode = act.mode;
@@ -178,8 +176,8 @@ class TripBuilder {
       double farthestKm = -1;
 
       for (final act in rawLegs) {
-        final dStart = RouteGeometry.haversineKm(homeBase.location, act.start);
-        final dEnd = RouteGeometry.haversineKm(homeBase.location, act.end);
+        final dStart = GeoRouteGeometry.haversineKm(homeBase.location, act.start);
+        final dEnd = GeoRouteGeometry.haversineKm(homeBase.location, act.end);
         if (dEnd > farthestKm) {
           farthestKm = dEnd;
           farthestPoint = act.end;
@@ -192,7 +190,7 @@ class TripBuilder {
         // Gather render points
         List<LatLng> renderPts;
         if (act.mode == TravelMode.flight) {
-          renderPts = RouteGeometry.generateFlightArc(act.start, act.end);
+          renderPts = GeoRouteGeometry.generateFlightArc(act.start, act.end);
         } else {
           final crumbs = <LatLng>[act.start];
           if (act.waypoints.isNotEmpty) {
@@ -211,7 +209,7 @@ class TripBuilder {
             }
           }
           crumbs.add(act.end);
-          renderPts = RouteGeometry.simplifyPath(crumbs, maxPoints: 36);
+          renderPts = GeoRouteGeometry.simplifyPath(crumbs, maxPoints: 36);
         }
 
         // Resolve start/end labels & IATA airport codes offline
@@ -430,7 +428,7 @@ class TripBuilder {
       for (int i = 0; i < visits.length - 1; i++) {
         final a = visits[i];
         final b = visits[i + 1];
-        final d = RouteGeometry.haversineKm(a.location, b.location);
+        final d = GeoRouteGeometry.haversineKm(a.location, b.location);
         if (d < AppConstants.tripAwayThresholdKm) continue;
         out.add(
           RawActivity(
@@ -451,7 +449,7 @@ class TripBuilder {
       final cur = activities[i];
       if (out.isNotEmpty) {
         final prev = out.last;
-        final gapKm = RouteGeometry.haversineKm(prev.end, cur.start);
+        final gapKm = GeoRouteGeometry.haversineKm(prev.end, cur.start);
         // Only bridge large unrecorded jumps (>350 km) where airplane mode hid a flight
         if (gapKm >= 350 && gapKm <= 18000) {
           out.add(
@@ -484,7 +482,7 @@ class TripBuilder {
     var current = <RawActivity>[];
 
     bool isNearHome(LatLng p) =>
-        RouteGeometry.haversineKm(home, p) <= AppConstants.tripAwayThresholdKm;
+        GeoRouteGeometry.haversineKm(home, p) <= AppConstants.tripAwayThresholdKm;
 
     for (final leg in legs) {
       final startHome = isNearHome(leg.start);

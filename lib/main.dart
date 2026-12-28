@@ -1,4 +1,6 @@
 import 'package:code_store_core/code_store_core.dart';
+import 'package:code_store_file_import/code_store_file_import.dart';
+import 'package:code_store_geo/code_store_geo.dart';
 import 'package:code_store_theme/code_store_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,8 +9,6 @@ import 'core/config/app_constants.dart';
 import 'core/di/injection.dart';
 import 'core/theme/app_theme.dart';
 import 'features/timeline/cubit/timeline_cubit.dart';
-import 'features/timeline/data/geo_territory_index.dart';
-import 'features/timeline/data/timeline_cache_service.dart';
 import 'features/timeline/screens/timeline_visualizer_screen.dart';
 
 Future<void> main() async {
@@ -22,7 +22,7 @@ Future<void> main() async {
       child: BlocProvider(
         create: (_) => TimelineCubit(
           getIt<GeoTerritoryIndex>(),
-          cacheService: getIt<TimelineCacheService>(),
+          fileImport: getIt<IFileImportService>(),
         )..initialize(),
         child: const TravelTimelineApp(),
       ),

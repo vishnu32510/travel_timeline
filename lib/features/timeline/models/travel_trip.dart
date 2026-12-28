@@ -1,4 +1,4 @@
-import 'package:latlong2/latlong.dart';
+import 'package:code_store_geo/code_store_geo.dart';
 
 import 'geo_territory.dart';
 import 'travel_mode.dart';

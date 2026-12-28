@@ -2,12 +2,11 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:code_store_file_import/code_store_file_import.dart';
+import 'package:code_store_geo/code_store_geo.dart';
 
 import '../models/travel_mode.dart';
 import '../models/travel_trip.dart';
-import 'route_geometry.dart';
 
 class ParsedTimelineRaw {
   final String detectedFormat;
@@ -54,23 +53,16 @@ class TimelineJsonParser {
   }
 
   static ParsedTimelineRaw _parseZipArchive(Uint8List bytes) {
-    final archive = ZipDecoder().decodeBytes(bytes);
+    final importer = FileImportService();
+    final jsonFiles = importer
+        .extractZipEntries(bytes, extensions: const ['.json'])
+        .where((f) => !f.name.toLowerCase().contains('settings.json'))
+        .toList();
     final visits = <RawVisit>[];
     final activities = <RawActivity>[];
     final pathPoints = <RawPathPoint>[];
     int totalEntries = 0;
     final formats = <String>{};
-
-    // Prioritize semantic JSONs over huge raw Records.json if both exist in Takeout
-    final jsonFiles = archive.files
-        .where(
-          (f) =>
-              f.isFile &&
-              f.name.toLowerCase().endsWith('.json') &&
-              !f.name.contains('__MACOSX') &&
-              !f.name.toLowerCase().contains('settings.json'),
-        )
-        .toList();
 
     final hasSemantic = jsonFiles.any(
       (f) =>
@@ -83,11 +75,7 @@ class TimelineJsonParser {
       final lower = file.name.toLowerCase();
       if (hasSemantic && lower.endsWith('records.json')) continue;
       try {
-        final content = utf8.decode(
-          file.content as List<int>,
-          allowMalformed: true,
-        );
-        final parsed = parseJsonString(content);
+        final parsed = parseJsonString(file.decodeUtf8());
         if (parsed.visits.isNotEmpty ||
             parsed.activities.isNotEmpty ||
             parsed.pathPoints.isNotEmpty) {
@@ -201,7 +189,7 @@ class TimelineJsonParser {
           final distMeters = _parseDouble(actMap['distanceMeters']);
           final distKm = (distMeters != null && distMeters > 0)
               ? distMeters / 1000.0
-              : RouteGeometry.haversineKm(startLoc, endLoc);
+              : GeoRouteGeometry.haversineKm(startLoc, endLoc);
 
           final nestedPath = _extractTimelinePath(
             actMap['timelinePath'],
@@ -295,7 +283,7 @@ class TimelineJsonParser {
           final distM = _parseDouble(actSeg['distance']);
           final distKm = (distM != null && distM > 0)
               ? distM / 1000.0
-              : RouteGeometry.haversineKm(startLoc, endLoc);
+              : GeoRouteGeometry.haversineKm(startLoc, endLoc);
 
           final waypoints = <LatLng>[];
           final wpPath = actSeg['waypointPath'] as Map<String, dynamic>?;
@@ -363,7 +351,7 @@ class TimelineJsonParser {
         continue;
       }
 
-      final distKm = RouteGeometry.haversineKm(prevLoc, loc);
+      final distKm = GeoRouteGeometry.haversineKm(prevLoc, loc);
       if (distKm < 10.0) {
         // Skip noisy local points for performance
         continue;
