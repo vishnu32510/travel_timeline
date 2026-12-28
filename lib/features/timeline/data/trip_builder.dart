@@ -107,11 +107,16 @@ class TripBuilder {
         }
       }
 
-      // Keep flights unconditionally, or any leg >= minSignificantLegKm,
-      // or legs crossing state/country borders.
+      // Keep flights unconditionally, inter-city legs >= minSignificantLegKm,
+      // or legs that actually cross into a different state/country.
+      final crossesState =
+          straightKm >= 15.0 &&
+          geo.lookupState(act.start)?.id != geo.lookupState(act.end)?.id;
       final keepByDist =
           mode == TravelMode.flight ||
-          effectiveKm >= AppConstants.minSignificantLegKm;
+          crossesState ||
+          (effectiveKm >= AppConstants.minSignificantLegKm &&
+              straightKm >= 18.0);
       if (!keepByDist) continue;
 
       // Filter out clearly impossible GPS glitches (>20,000 km single leg)
@@ -225,16 +230,29 @@ class TripBuilder {
         final endState = geo.lookupState(act.end);
         final endCountry = geo.lookupCountry(act.end);
 
-        final startLabel = geo.resolvePlaceName(
+        final startLabel = _resolveCityInState(
+          geo,
           act.start,
           state: startState,
           country: startCountry,
         );
-        final endLabel = geo.resolvePlaceName(
+        final endLabel = _resolveCityInState(
+          geo,
           act.end,
           state: endState,
           country: endCountry,
         );
+
+        // Drop noisy same-city errands (e.g., "Charlotte -> Charlotte · 14 km")
+        // unless it's a flight or a long scenic loop (>65 km) or crosses a border.
+        final sameCity =
+            startLabel.toLowerCase() == endLabel.toLowerCase() &&
+            startState?.id == endState?.id;
+        if (sameCity &&
+            act.mode != TravelMode.flight &&
+            act.distanceKm < AppConstants.minSameCityLegKm) {
+          continue;
+        }
 
         // Determine newly touched states & countries along this leg
         final touchedStates = <String>[];
@@ -403,17 +421,55 @@ class TripBuilder {
 
     final state = geo.lookupState(bestLoc);
     final country = geo.lookupCountry(bestLoc);
-    final city = geo.nearestCity(bestLoc, maxKm: 90);
+    final cityName = _resolveCityInState(
+      geo,
+      bestLoc,
+      state: state,
+      country: country,
+    );
 
     return HomeBaseInfo(
       location: bestLoc,
-      cityName: city?.name ?? state?.name ?? country?.name ?? 'Home Base',
-      stateName: state?.name ?? city?.stateName ?? '',
+      cityName: cityName,
+      stateName: state?.name ?? '',
       countryName: country?.name ?? state?.countryName ?? '',
-      countryIso2: country?.iso2 ?? state?.iso2 ?? city?.iso2,
+      countryIso2: country?.iso2 ?? state?.iso2,
       stateId: state?.id,
       countryId: country?.id,
     );
+  }
+
+  /// Resolves a city name that stays consistent with the matched state polygon
+  /// (avoids cross-river labels like "New York, New Jersey").
+  static String _resolveCityInState(
+    GeoTerritoryIndex geo,
+    LatLng point, {
+    GeoTerritory? state,
+    GeoTerritory? country,
+  }) {
+    final st = state ?? geo.lookupState(point);
+    final nearest = geo.nearestCity(point, maxKm: 90);
+    if (nearest != null) {
+      if (st == null ||
+          nearest.stateName.isEmpty ||
+          nearest.stateName.toLowerCase() == st.name.toLowerCase()) {
+        return nearest.name;
+      }
+      // If nearest city is across a state border (e.g., Manhattan from NJ),
+      // prefer a nearby city inside the same state within 45 km.
+      OfflineCity? sameStateCity;
+      double bestDist = 45.0;
+      for (final c in geo.cities) {
+        if (c.stateName.toLowerCase() != st.name.toLowerCase()) continue;
+        final d = GeoRouteGeometry.haversineKm(point, LatLng(c.lat, c.lng));
+        if (d < bestDist) {
+          bestDist = d;
+          sameStateCity = c;
+        }
+      }
+      if (sameStateCity != null) return sameStateCity.name;
+    }
+    return geo.resolvePlaceName(point, state: st, country: country);
   }
 
   /// Inserts synthesized flight legs when consecutive visits jump >350 km with

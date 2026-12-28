@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:code_store_geo/code_store_geo.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../cubit/timeline_state.dart';
@@ -9,13 +10,13 @@ import '../models/geo_territory.dart';
 import '../models/travel_mode.dart';
 import '../models/travel_trip.dart';
 
-/// Editorial Atlas conquest map:
-/// - Pure offline vector polygons (deep teal ocean, sage neighbors, cream focus land,
-///   golden conquered states/countries) — zero raster noise or API keys.
-/// - Animated crimson dashed flight arcs & charcoal ground routes with rotating
-///   vehicle icons (✈️ / 🚗 / 🏍️ / 🚆 / 🚌 / ⛴️).
-/// - Home base pulsing beacon + crimson pill, airport/city pills, unlock toast,
-///   and floating golden distance odometer pill.
+/// Editorial Atlas conquest map with a pro portrait-aware, exponentially damped
+/// chase camera:
+/// - Hard zoom ceiling at 5.4x so you ALWAYS see state borders, neighboring states,
+///   and coastlines (never zooms into a blank yellow rectangle).
+/// - Uses exact viewport width x height Mercator math so wide East-West flights
+///   fit cleanly on narrow 9:16 portrait screens.
+/// - Continuous exponential damping (never resets/stalls during rapid leg switches).
 class AtlasConquestMap extends StatefulWidget {
   final TimelineState state;
   final GeoTerritoryIndex geoIndex;
@@ -36,129 +37,130 @@ class AtlasConquestMap extends StatefulWidget {
 
 class _AtlasConquestMapState extends State<AtlasConquestMap>
     with TickerProviderStateMixin {
+  /// Hard zoom limits tuned specifically for an Editorial Atlas (no street grid).
+  static const double _minEditorialZoom = 1.75;
+  static const double _maxEditorialZoom = 5.4;
+
   final MapController _mapController = MapController();
-  late final AnimationController _cameraAnim;
   late final AnimationController _pulseAnim;
+  late final Ticker _cameraTicker;
+  Duration _lastCamTick = Duration.zero;
 
-  LatLng _camFromCenter = const LatLng(39.5, -98.35);
-  LatLng _camToCenter = const LatLng(39.5, -98.35);
-  double _camFromZoom = 3.5;
-  double _camToZoom = 3.5;
+  LatLng _currentCenter = const LatLng(39.2, -96.5);
+  double _currentZoom = 3.1;
+  LatLng _targetCenter = const LatLng(39.2, -96.5);
+  double _targetZoom = 3.1;
 
-  String _lastCameraKey = '';
+  Size _viewportSize = const Size(390, 520);
   bool _mapReady = false;
+  bool _hasSnappedInitial = false;
 
-  // Cached state subset for countries relevant to the current dataset (fast 60fps!)
   String _cachedCountryIsoSig = '';
   List<GeoTerritory> _relevantStates = const [];
 
   @override
   void initState() {
     super.initState();
-    _cameraAnim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 780),
-    )..addListener(_onCameraTick);
-
     _pulseAnim = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
     )..repeat();
+
+    _cameraTicker = createTicker(_onCameraTick)..start();
   }
 
   @override
   void dispose() {
-    _cameraAnim.dispose();
+    _cameraTicker.dispose();
     _pulseAnim.dispose();
     super.dispose();
   }
 
-  void _onCameraTick() {
-    if (!_mapReady) return;
-    final t = Curves.easeInOutCubic.transform(_cameraAnim.value);
-    final lat =
-        _camFromCenter.latitude +
-        (_camToCenter.latitude - _camFromCenter.latitude) * t;
-    final lng =
-        _camFromCenter.longitude +
-        (_camToCenter.longitude - _camFromCenter.longitude) * t;
-    final zoom = _camFromZoom + (_camToZoom - _camFromZoom) * t;
+  void _onCameraTick(Duration elapsed) {
+    if (_lastCamTick == Duration.zero) {
+      _lastCamTick = elapsed;
+      return;
+    }
+    final dt = (elapsed - _lastCamTick).inMicroseconds / 1000000.0;
+    _lastCamTick = elapsed;
+    if (!_mapReady || dt <= 0 || dt > 0.25) return;
+
+    final s = widget.state;
+    if (!s.followCamera || s.status != TimelineLoadStatus.ready) return;
+
+    _computeIdealCameraTarget(s);
+
+    // Frame-rate-independent exponential chase damping — adapts smoothly to 1x/2x/4x
+    // without ever resetting or stalling between rapid leg transitions!
+    final responsiveness = s.isExporting
+        ? 10.5
+        : (4.2 + (s.speedMultiplier - 1.0) * 1.9);
+    final alpha = _hasSnappedInitial
+        ? (1.0 - math.exp(-dt * responsiveness)).clamp(0.0, 1.0)
+        : 1.0;
+    _hasSnappedInitial = true;
+
+    final dLat = _targetCenter.latitude - _currentCenter.latitude;
+    final dLng = _targetCenter.longitude - _currentCenter.longitude;
+    final dZoom = _targetZoom - _currentZoom;
+
+    if (dLat.abs() < 1e-4 && dLng.abs() < 1e-4 && dZoom.abs() < 1e-3) {
+      return;
+    }
+
+    _currentCenter = LatLng(
+      (_currentCenter.latitude + dLat * alpha).clamp(-75.0, 75.0),
+      (_currentCenter.longitude + dLng * alpha).clamp(-179.5, 179.5),
+    );
+    _currentZoom = (_currentZoom + dZoom * alpha).clamp(
+      _minEditorialZoom,
+      _maxEditorialZoom,
+    );
+
     try {
-      _mapController.move(LatLng(lat, lng), zoom);
+      _mapController.move(_currentCenter, _currentZoom);
     } catch (_) {}
   }
 
-  void _animateCameraTo(LatLng targetCenter, double targetZoom) {
-    if (!_mapReady) return;
-    try {
-      final cur = _mapController.camera;
-      _camFromCenter = cur.center;
-      _camFromZoom = cur.zoom;
-    } catch (_) {
-      _camFromCenter = _camToCenter;
-      _camFromZoom = _camToZoom;
-    }
-    _camToCenter = LatLng(
-      targetCenter.latitude.clamp(-75.0, 75.0),
-      targetCenter.longitude.clamp(-179.0, 179.0),
-    );
-    _camToZoom = targetZoom.clamp(1.6, 10.0);
-    _cameraAnim.forward(from: 0.0);
-  }
-
-  void _syncCameraIfNeeded() {
-    final s = widget.state;
-    if (!_mapReady || !s.followCamera) return;
+  void _computeIdealCameraTarget(TimelineState s) {
     final bundle = s.activeBundle;
     if (bundle == null) return;
 
-    final String key;
-    if (s.isIntroPhase) {
-      key = 'intro_${s.selectedYear}_${bundle.homeBase.cityName}';
-    } else if (s.isFinished) {
-      key = 'finished_${s.selectedYear}';
-    } else {
-      // Re-focus & re-zoom smoothly whenever start/destination changes (every leg!)
-      key = 'leg_${s.selectedYear}_${s.currentTripIndex}_${s.currentLegIndex}';
-    }
-
-    if (key == _lastCameraKey) return;
-    _lastCameraKey = key;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _moveCameraForCurrentPhase(s, bundle);
-    });
-  }
-
-  void _moveCameraForCurrentPhase(
-    TimelineState s,
-    TimelineYearBundle bundle,
-  ) {
-    // 1. Intro phase: frame home country / region like the "My 2026 on the map" screenshot
+    // 1. Intro phase: frame home country cleanly (e.g., continental US at ~3.0x)
     if (s.isIntroPhase) {
       final homeCountry = bundle.homeBase.countryId != null
           ? widget.geoIndex.countryById(bundle.homeBase.countryId!)
           : null;
       if (homeCountry != null && homeCountry.iso2.toUpperCase() == 'US') {
-        // Continental US framing matching screenshot
-        _animateCameraTo(const LatLng(39.2, -96.5), 3.3);
+        final fit = _fitBoundsForViewport(
+          minLat: 24.5,
+          maxLat: 49.5,
+          minLng: -125.0,
+          maxLng: -66.5,
+          maxZoom: 3.6,
+        );
+        _targetCenter = fit.$1;
+        _targetZoom = fit.$2;
         return;
       }
       if (homeCountry != null) {
-        final span = math.max(
-          homeCountry.bbox.maxLat - homeCountry.bbox.minLat,
-          homeCountry.bbox.maxLng - homeCountry.bbox.minLng,
+        final fit = _fitBoundsForViewport(
+          minLat: homeCountry.bbox.minLat,
+          maxLat: homeCountry.bbox.maxLat,
+          minLng: homeCountry.bbox.minLng,
+          maxLng: homeCountry.bbox.maxLng,
+          maxZoom: 5.0,
         );
-        final zoom = _zoomForSpan(span).clamp(2.8, 5.8);
-        _animateCameraTo(bundle.homeBase.location, zoom);
+        _targetCenter = fit.$1;
+        _targetZoom = fit.$2;
         return;
       }
-      _animateCameraTo(bundle.homeBase.location, 4.2);
+      _targetCenter = bundle.homeBase.location;
+      _targetZoom = 4.2;
       return;
     }
 
-    // 2. Finished: frame all trips in this year/bundle
+    // 2. Finished: pull back smoothly to frame ALL trips conquered in this window
     if (s.isFinished) {
       final pts = <LatLng>[bundle.homeBase.location];
       for (final trip in s.trips) {
@@ -167,36 +169,48 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
           pts.add(leg.end);
         }
       }
-      _framePoints(pts, maxZoom: 5.5);
+      final fit = _fitPointsForViewport(pts, maxZoom: 4.8);
+      _targetCenter = fit.$1;
+      _targetZoom = fit.$2;
       return;
     }
 
-    // 3. Active leg: dynamically re-center & re-zoom to fit the exact start -> destination leg!
+    // 3. Active leg: fit the leg's corridor (start + curved arc + destination)
+    // using real portrait viewport math, gently biased toward the live moving head!
     final leg = s.activeLeg;
     if (leg != null) {
       final pts = <LatLng>[leg.start, leg.end, ...leg.renderPoints];
-      final maxZoom = leg.mode == TravelMode.flight ? 6.8 : 8.6;
-      _framePoints(pts, maxZoom: maxZoom);
+      final maxZoom = leg.mode == TravelMode.flight ? 4.8 : _maxEditorialZoom;
+      final fit = _fitPointsForViewport(pts, maxZoom: maxZoom);
+
+      if (leg.renderPoints.length >= 2) {
+        final head = GeoRouteGeometry.sampleAtProgress(
+          leg.renderPoints,
+          s.legProgress,
+        ).headPosition;
+        // Subtle 28% chase blend toward moving vehicle head keeps the plane/car
+        // centered without letting endpoints drift offscreen!
+        _targetCenter = LatLng(
+          fit.$1.latitude * 0.72 + head.latitude * 0.28,
+          fit.$1.longitude * 0.72 + head.longitude * 0.28,
+        );
+      } else {
+        _targetCenter = fit.$1;
+      }
+      _targetZoom = fit.$2;
       return;
     }
 
-    // Fallback to active trip endpoints
-    final trip = s.activeTrip;
-    if (trip == null) return;
-    final pts = <LatLng>[];
-    for (final l in trip.legs) {
-      pts.add(l.start);
-      pts.add(l.end);
-    }
-    _framePoints(pts, maxZoom: 6.8);
+    _targetCenter = bundle.homeBase.location;
+    _targetZoom = 4.2;
   }
 
-  void _framePoints(List<LatLng> pts, {double maxZoom = 7.5}) {
-    if (pts.isEmpty) return;
-    if (pts.length == 1) {
-      _animateCameraTo(pts.first, 5.5);
-      return;
-    }
+  (LatLng, double) _fitPointsForViewport(
+    List<LatLng> pts, {
+    double maxZoom = _maxEditorialZoom,
+  }) {
+    if (pts.isEmpty) return (const LatLng(39.2, -96.5), 3.1);
+    if (pts.length == 1) return (pts.first, math.min(4.8, maxZoom));
     double minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
     for (final p in pts) {
       if (p.latitude < minLat) minLat = p.latitude;
@@ -204,25 +218,47 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
       if (p.longitude < minLng) minLng = p.longitude;
       if (p.longitude > maxLng) maxLng = p.longitude;
     }
-    final centerLat = (minLat + maxLat) / 2;
-    final centerLng = (minLng + maxLng) / 2;
-    final cosLat = math.max(0.25, math.cos(centerLat * math.pi / 180.0));
-
-    // Comfortable framing margin around start, curved arc, and destination
-    final spanLat = math.max(0.35, (maxLat - minLat) * 1.65);
-    final spanLng = math.max(0.35, (maxLng - minLng) * 1.55 / cosLat);
-    final effectiveSpan = math.max(spanLat, spanLng);
-
-    final zoom = _zoomForSpan(effectiveSpan).clamp(1.65, maxZoom);
-    _animateCameraTo(LatLng(centerLat, centerLng), zoom);
+    return _fitBoundsForViewport(
+      minLat: minLat,
+      maxLat: maxLat,
+      minLng: minLng,
+      maxLng: maxLng,
+      maxZoom: maxZoom,
+    );
   }
 
-  /// Smooth continuous Web Mercator zoom curve so short drives zoom tightly
-  /// in (~8x), domestic flights frame cleanly (~4.5x), and global arcs pull wide (~2x).
-  double _zoomForSpan(double degSpan) {
-    final safeSpan = degSpan.clamp(0.25, 220.0);
-    final continuous = math.log(360.0 / safeSpan) / math.ln2 - 0.15;
-    return continuous.clamp(1.65, 9.2);
+  /// Exact Web Mercator viewport fit accounting for portrait screen width x height
+  /// and safe top/bottom padding for the unlock pill & distance odometer.
+  (LatLng, double) _fitBoundsForViewport({
+    required double minLat,
+    required double maxLat,
+    required double minLng,
+    required double maxLng,
+    required double maxZoom,
+  }) {
+    final w = math.max(240.0, _viewportSize.width) * 0.74;
+    final h = math.max(240.0, _viewportSize.height) * 0.68;
+
+    final centerLat = ((minLat + maxLat) / 2).clamp(-75.0, 75.0);
+    final centerLng = ((minLng + maxLng) / 2).clamp(-179.0, 179.0);
+
+    // Minimum ~4.5° span so short drives still show state borders & context!
+    final spanLng = math.max(4.5, (maxLng - minLng).abs());
+    final zLng = math.log((w * 360.0) / (256.0 * spanLng)) / math.ln2;
+
+    final mercMin = _mercatorY(minLat.clamp(-80.0, 80.0));
+    final mercMax = _mercatorY(maxLat.clamp(-80.0, 80.0));
+    final spanMercY = math.max(0.08, (mercMax - mercMin).abs());
+    final zLat =
+        math.log((h * 2.0 * math.pi) / (256.0 * spanMercY)) / math.ln2;
+
+    final zoom = math.min(zLng, zLat).clamp(_minEditorialZoom, maxZoom);
+    return (LatLng(centerLat, centerLng), zoom);
+  }
+
+  static double _mercatorY(double latDeg) {
+    final rad = latDeg * math.pi / 180.0;
+    return math.log(math.tan(math.pi / 4.0 + rad / 2.0));
   }
 
   void _refreshRelevantStatesIfNeeded(Set<String> focusCountryIsos) {
@@ -232,7 +268,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
     _cachedCountryIsoSig = sig;
 
     if (focusCountryIsos.isEmpty) {
-      // On initial landing screen before upload, render US states cleanly for the atlas backdrop
       _relevantStates = widget.geoIndex.states
           .where((s) => s.iso2.toUpperCase() == 'US')
           .toList(growable: false);
@@ -245,15 +280,12 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
 
   @override
   Widget build(BuildContext context) {
-    _syncCameraIfNeeded();
-
     final s = widget.state;
     final p = widget.palette;
     final bundle = s.activeBundle;
     final unlockedStates = s.unlockedStateIds;
     final unlockedCountries = s.unlockedCountryIds;
 
-    // Determine which countries should render in warm cream + show state borders
     final focusCountryIsos = <String>{};
     if (bundle != null) {
       if (bundle.homeBase.countryIso2 != null &&
@@ -282,78 +314,85 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
     final routePolylines = _buildPolylines(s, p);
     final markers = _buildMarkers(s, p, bundle);
 
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCenter: const LatLng(39.2, -96.5),
-              initialZoom: 3.3,
-              minZoom: 1.5,
-              maxZoom: 12.0,
-              backgroundColor: p.ocean,
-              interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.pinchZoom |
-                    InteractiveFlag.drag |
-                    InteractiveFlag.doubleTapZoom |
-                    InteractiveFlag.scrollWheelZoom,
-              ),
-              onMapReady: () {
-                _mapReady = true;
-                _lastCameraKey = '';
-                _syncCameraIfNeeded();
-              },
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth.isFinite && constraints.maxHeight.isFinite) {
+          _viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+        }
+
+        return ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              // 1. World Countries base layer (muted sage / cream focus / golden unlocked)
-              PolygonLayer(polygons: countryPolygons),
+              FlutterMap(
+                mapController: _mapController,
+                options: MapOptions(
+                  initialCenter: _currentCenter,
+                  initialZoom: _currentZoom,
+                  minZoom: 1.5,
+                  maxZoom: 10.0,
+                  backgroundColor: p.ocean,
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.pinchZoom |
+                        InteractiveFlag.drag |
+                        InteractiveFlag.doubleTapZoom |
+                        InteractiveFlag.scrollWheelZoom,
+                  ),
+                  onMapReady: () {
+                    _mapReady = true;
+                    _hasSnappedInitial = false;
+                  },
+                ),
+                children: [
+                  PolygonLayer(polygons: countryPolygons),
+                  if (statePolygons.isNotEmpty)
+                    PolygonLayer(polygons: statePolygons),
+                  if (routePolylines.isNotEmpty)
+                    PolylineLayer(polylines: routePolylines),
+                  if (markers.isNotEmpty) MarkerLayer(markers: markers),
+                ],
+              ),
 
-              // 2. States / Provinces layer (cream unvisited, warm golden conquered!)
-              if (statePolygons.isNotEmpty)
-                PolygonLayer(polygons: statePolygons),
+              // Top-center territory unlock celebration banner (auto-dismisses after 2.2s)
+              Positioned(
+                top: 12,
+                left: 16,
+                right: 16,
+                child: Center(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    child:
+                        (s.activeUnlockToast != null &&
+                            s.status == TimelineLoadStatus.ready)
+                        ? _UnlockBannerPill(
+                            key: ValueKey(s.activeUnlockToast!.territoryId),
+                            event: s.activeUnlockToast!,
+                            palette: p,
+                          )
+                        : const SizedBox.shrink(key: ValueKey('empty_toast')),
+                  ),
+                ),
+              ),
 
-              // 3. Travel paths (ghosted past trips + bold animated current trip)
-              if (routePolylines.isNotEmpty)
-                PolylineLayer(polylines: routePolylines),
-
-              // 4. Home Base beacon, airport/city pills & animated vehicle head
-              if (markers.isNotEmpty) MarkerLayer(markers: markers),
+              // Bottom-center tappable rolling Distance Odometer Pill (switches km <-> mi!)
+              if (s.status == TimelineLoadStatus.ready && !s.isIntroPhase)
+                Positioned(
+                  bottom: 14,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: _DistanceOdometerPill(
+                      distanceValue: s.convertDistance(s.liveDistanceKm),
+                      unit: s.distanceUnit,
+                      palette: p,
+                      onTap: widget.onTapDistanceUnit,
+                    ),
+                  ),
+                ),
             ],
           ),
-
-          // Top-center territory unlock celebration banner
-          if (s.activeUnlockToast != null && s.status == TimelineLoadStatus.ready)
-            Positioned(
-              top: 12,
-              left: 16,
-              right: 16,
-              child: Center(
-                child: _UnlockBannerPill(
-                  event: s.activeUnlockToast!,
-                  palette: p,
-                ),
-              ),
-            ),
-
-          // Bottom-center tappable rolling Distance Odometer Pill (switches km <-> mi!)
-          if (s.status == TimelineLoadStatus.ready && !s.isIntroPhase)
-            Positioned(
-              bottom: 14,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: _DistanceOdometerPill(
-                  distanceValue: s.convertDistance(s.liveDistanceKm),
-                  unit: s.distanceUnit,
-                  palette: p,
-                  onTap: widget.onTapDistanceUnit,
-                ),
-              ),
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -428,7 +467,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
 
     final lines = <Polyline>[];
 
-    // 1. Completed previous trips -> subtle ghost lines (just like screenshot!)
     final lastCompletedTrip = s.isFinished
         ? s.trips.length - 1
         : s.currentTripIndex - 1;
@@ -453,7 +491,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
 
     if (s.isFinished) return lines;
 
-    // 2. Active trip's completed legs + animated active leg
     final trip = s.activeTrip;
     if (trip == null) return lines;
 
@@ -470,7 +507,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
       if (pts.length < 2) continue;
 
       if (isFlight) {
-        // White-cased dashed terracotta flight line (matches screenshot!)
         lines.add(
           Polyline(
             points: pts,
@@ -482,7 +518,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
           ),
         );
       } else {
-        // Solid crisp road/rail route
         lines.add(
           Polyline(
             points: pts,
@@ -509,7 +544,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
 
     final markers = <Marker>[];
 
-    // 1. Home Base pulsing marker + crimson pill ("St. Cloud")
     markers.add(
       Marker(
         point: bundle.homeBase.location,
@@ -519,10 +553,10 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
         child: AnimatedBuilder(
           animation: _pulseAnim,
           builder: (context, _) {
-            return _HomeBasePin(
+            return PulsingMapPin(
               label: bundle.homeBase.cityName,
               pulse: _pulseAnim.value,
-              palette: p,
+              color: p.homePinBg,
             );
           },
         ),
@@ -534,7 +568,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
     final leg = s.activeLeg;
     if (leg == null) return markers;
 
-    // 2. Waypoint pill for flight airport origin (e.g., "MSP") if away from home
     if (leg.startAirportCode != null) {
       markers.add(
         Marker(
@@ -550,8 +583,7 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
       );
     }
 
-    // 3. Destination pill once approaching arrival (>=0.72)
-    if (s.legProgress >= 0.72) {
+    if (s.legProgress >= 0.65) {
       markers.add(
         Marker(
           point: leg.end,
@@ -567,7 +599,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
       );
     }
 
-    // 4. Moving Vehicle Head Icon (✈️ / 🚗 / 🏍️ / 🚆 / 🚌 / ⛴️)
     if (leg.renderPoints.length >= 2) {
       final sample = GeoRouteGeometry.sampleAtProgress(
         leg.renderPoints,
@@ -610,85 +641,6 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
     }
 
     return markers;
-  }
-}
-
-class _HomeBasePin extends StatelessWidget {
-  final String label;
-  final double pulse;
-  final AtlasPalette palette;
-
-  const _HomeBasePin({
-    required this.label,
-    required this.pulse,
-    required this.palette,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ringSize = 18.0 + pulse * 24.0;
-    final ringOpacity = (1.0 - pulse).clamp(0.0, 1.0) * 0.45;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
-          decoration: BoxDecoration(
-            color: palette.homePinBg,
-            borderRadius: BorderRadius.circular(8),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.1,
-            ),
-          ),
-        ),
-        const SizedBox(height: 3),
-        SizedBox(
-          width: 30,
-          height: 30,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: ringSize,
-                height: ringSize,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: palette.homePinBg.withValues(alpha: ringOpacity),
-                    width: 2,
-                  ),
-                ),
-              ),
-              Container(
-                width: 13,
-                height: 13,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: palette.homePinBg,
-                  border: Border.all(color: Colors.white, width: 2.2),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
   }
 }
 
@@ -820,47 +772,44 @@ class _UnlockBannerPill extends StatelessWidget {
   final AtlasPalette palette;
 
   const _UnlockBannerPill({
+    super.key,
     required this.event,
     required this.palette,
   });
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 260),
-      child: Container(
-        key: ValueKey(event.territoryId),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: palette.chromeBg.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: palette.accentGold.withValues(alpha: 0.65),
-            width: 1.2,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: palette.chromeBg.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: palette.accentGold.withValues(alpha: 0.65),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.3),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(event.flagEmoji, style: const TextStyle(fontSize: 15)),
+          const SizedBox(width: 7),
+          Text(
+            '${event.name} unlocked!',
+            style: TextStyle(
+              color: palette.accentGold,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
             ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(event.flagEmoji, style: const TextStyle(fontSize: 15)),
-            const SizedBox(width: 7),
-            Text(
-              '${event.name} unlocked!',
-              style: TextStyle(
-                color: palette.accentGold,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

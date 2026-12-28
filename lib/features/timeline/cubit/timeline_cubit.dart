@@ -59,6 +59,7 @@ class TimelineCubit extends Cubit<TimelineState> {
   String? _placesJson;
 
   final Set<String> _announcedUnlocks = {};
+  double _unlockToastRemainingSec = 0.0;
 
   TimelineCubit(
     this._geoIndex, {
@@ -413,12 +414,24 @@ class TimelineCubit extends Cubit<TimelineState> {
     final nextProgress =
         state.legProgress + (dtSeconds * speed) / legDurationSec;
 
+    // Auto-dismiss unlock toast cleanly after 2.2s so it never gets stuck onscreen
     TerritoryUnlockEvent? toast = state.activeUnlockToast;
-    if (nextProgress >= 0.82 && trip.newlyUnlocked.isNotEmpty) {
+    bool clearToastNow = false;
+    if (toast != null) {
+      _unlockToastRemainingSec -= dtSeconds;
+      if (_unlockToastRemainingSec <= 0) {
+        toast = null;
+        clearToastNow = true;
+      }
+    }
+
+    if (nextProgress >= 0.78 && trip.newlyUnlocked.isNotEmpty) {
       for (final u in trip.newlyUnlocked) {
         if (state.excludedTerritoryIds.contains(u.territoryId)) continue;
         if (_announcedUnlocks.add(u.territoryId)) {
           toast = u;
+          clearToastNow = false;
+          _unlockToastRemainingSec = 2.2;
           if (!silent) HapticFeedback.mediumImpact();
           break;
         }
@@ -426,7 +439,13 @@ class TimelineCubit extends Cubit<TimelineState> {
     }
 
     if (nextProgress < 1.0) {
-      emit(state.copyWith(legProgress: nextProgress, activeUnlockToast: toast));
+      emit(
+        state.copyWith(
+          legProgress: nextProgress,
+          activeUnlockToast: toast,
+          clearUnlockToast: clearToastNow,
+        ),
+      );
       return;
     }
 
@@ -436,6 +455,7 @@ class TimelineCubit extends Cubit<TimelineState> {
           currentLegIndex: state.currentLegIndex + 1,
           legProgress: 0.0,
           activeUnlockToast: toast,
+          clearUnlockToast: clearToastNow,
         ),
       );
       return;
@@ -448,6 +468,7 @@ class TimelineCubit extends Cubit<TimelineState> {
           currentLegIndex: 0,
           legProgress: 0.0,
           activeUnlockToast: toast,
+          clearUnlockToast: clearToastNow,
         ),
       );
       return;
@@ -459,6 +480,7 @@ class TimelineCubit extends Cubit<TimelineState> {
         isFinished: true,
         isPlaying: false,
         activeUnlockToast: toast,
+        clearUnlockToast: clearToastNow,
       ),
     );
   }

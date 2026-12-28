@@ -14,6 +14,10 @@ class AppConstants {
   static const String demoTimelineAsset = 'assets/sample/demo_timeline.json';
 
   static const double tripAwayThresholdKm = 55.0;
-  static const double minSignificantLegKm = 12.0;
+  /// Minimum leg distance (km) for an inter-city leg in trip playback.
+  static const double minSignificantLegKm = 35.0;
+
+  /// Minimum distance (km) to keep a same-city loop (filters suburban errands).
+  static const double minSameCityLegKm = 65.0;
   static const double inferredFlightDistanceKm = 420.0;
 }
