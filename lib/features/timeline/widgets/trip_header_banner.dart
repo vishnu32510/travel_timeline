@@ -60,12 +60,9 @@ class TripHeaderBanner extends StatelessWidget {
                         onTap: onTapYearSelector,
                       ),
                     ),
-                  const SizedBox(width: 8),
-                  _HeaderIconButton(
-                    icon: Icons.ios_share_rounded,
-                    tooltip: 'Export MP4 Reel or Summary PNG',
+                  const Spacer(),
+                  _ExportPillButton(
                     palette: palette,
-                    highlight: true,
                     onTap: onOpenExportSheet,
                   ),
                   const SizedBox(width: 6),
@@ -75,14 +72,14 @@ class TripHeaderBanner extends StatelessWidget {
                     palette: palette,
                     onTap: onUploadNew,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 5),
                   _HeaderIconButton(
                     icon: Icons.palette_outlined,
                     tooltip: 'Switch Atlas Style',
                     palette: palette,
                     onTap: onToggleTheme,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 5),
                   _HeaderIconButton(
                     icon: Icons.videocam_outlined,
                     tooltip: 'Clean Reel Mode',
@@ -323,18 +320,63 @@ class _YearPill extends StatelessWidget {
   }
 }
 
+class _ExportPillButton extends StatelessWidget {
+  final AtlasPalette palette;
+  final VoidCallback onTap;
+
+  const _ExportPillButton({
+    required this.palette,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Export MP4 Reel or Summary PNG',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: palette.accentGold,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.ios_share_rounded,
+                size: 14,
+                color: palette.chromeBg,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                'Export',
+                style: TextStyle(
+                  color: palette.chromeBg,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HeaderIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final AtlasPalette palette;
-  final bool highlight;
   final VoidCallback onTap;
 
   const _HeaderIconButton({
     required this.icon,
     required this.tooltip,
     required this.palette,
-    this.highlight = false,
     required this.onTap,
   });
 
@@ -349,20 +391,16 @@ class _HeaderIconButton extends StatelessWidget {
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: highlight
-                ? palette.accentGold.withValues(alpha: 0.16)
-                : palette.chromeSurface,
+            color: palette.chromeSurface,
             shape: BoxShape.circle,
             border: Border.all(
-              color: highlight
-                  ? palette.accentGold.withValues(alpha: 0.5)
-                  : Colors.white.withValues(alpha: 0.08),
+              color: Colors.white.withValues(alpha: 0.08),
             ),
           ),
           child: Icon(
             icon,
             size: 17,
-            color: highlight ? palette.accentGold : palette.chromeTextPrimary,
+            color: palette.chromeTextPrimary,
           ),
         ),
       ),

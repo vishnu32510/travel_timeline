@@ -537,6 +537,46 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
                     ),
                   ),
 
+                  // Celebratory Export Reel / Share CTA pill when replay finishes
+                  // (placed outside RepaintBoundary so it never bakes into exports!)
+                  if (isReady &&
+                      state.isFinished &&
+                      !state.cleanRecordMode &&
+                      !state.isExporting)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: MediaQuery.paddingOf(context).bottom + 158,
+                      child: Center(
+                        child: FilledButton.icon(
+                          onPressed: () =>
+                              _showExportAndShareSheet(context, palette),
+                          icon: const Icon(
+                            Icons.movie_creation_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Export Reel / Share'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.accentGold,
+                            foregroundColor: palette.chromeBg,
+                            elevation: 6,
+                            shadowColor: Colors.black.withValues(alpha: 0.45),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 11,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
                   // Exit Clean Mode subtle hint chip (hidden during MP4 export)
                   if (isReady && state.cleanRecordMode && !state.isExporting)
                     Positioned(
