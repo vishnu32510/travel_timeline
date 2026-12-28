@@ -54,6 +54,13 @@ void main() {
       // BLR airport lookup
       final blr = geo.nearestAirport(const LatLng(13.1986, 77.7066));
       expect(blr?.iata, 'BLR');
+
+      // Border-edge disambiguation: Niagara Falls, NY (~500m from Ontario border)
+      // MUST resolve to New York / United States, NOT Ontario / Canada!
+      final nfState = geo.lookupState(const LatLng(43.085476, -79.06443));
+      final nfCountry = geo.lookupCountry(const LatLng(43.085476, -79.06443));
+      expect(nfState?.name, 'New York');
+      expect(nfCountry?.iso2, 'US');
     });
   });
 

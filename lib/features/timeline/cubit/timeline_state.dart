@@ -26,8 +26,9 @@ class TimelineState extends Equatable {
   final bool cleanRecordMode;
   final bool isFinished;
 
-  // Live unlock toast
+  // Live unlock toast & user-excluded (mistake/layover) territories
   final TerritoryUnlockEvent? activeUnlockToast;
+  final Set<String> excludedTerritoryIds;
 
   const TimelineState({
     this.status = TimelineLoadStatus.idle,
@@ -47,6 +48,7 @@ class TimelineState extends Equatable {
     this.cleanRecordMode = false,
     this.isFinished = false,
     this.activeUnlockToast,
+    this.excludedTerritoryIds = const {},
   });
 
   TimelineYearBundle? get activeBundle => dataset?.bundleFor(selectedYear);
@@ -124,7 +126,7 @@ class TimelineState extends Equatable {
     return (currentTripIndex + 1).clamp(0, trips.length);
   }
 
-  /// State polygon IDs unlocked up to the current animation moment.
+  /// State polygon IDs unlocked up to the current animation moment (minus user exclusions).
   Set<String> get unlockedStateIds {
     final bundle = activeBundle;
     if (bundle == null) return const {};
@@ -132,8 +134,13 @@ class TimelineState extends Equatable {
     if (bundle.homeBase.stateId != null) {
       ids.add(bundle.homeBase.stateId!);
     }
-    if (isIntroPhase) return ids;
-    if (isFinished) return bundle.allStateIds;
+    if (isIntroPhase) {
+      ids.removeAll(excludedTerritoryIds);
+      return ids;
+    }
+    if (isFinished) {
+      return bundle.allStateIds.difference(excludedTerritoryIds);
+    }
 
     for (int t = 0; t < trips.length; t++) {
       if (t > currentTripIndex) break;
@@ -154,10 +161,11 @@ class TimelineState extends Equatable {
         }
       }
     }
+    ids.removeAll(excludedTerritoryIds);
     return ids;
   }
 
-  /// Country polygon IDs unlocked up to the current animation moment.
+  /// Country polygon IDs unlocked up to the current animation moment (minus user exclusions).
   Set<String> get unlockedCountryIds {
     final bundle = activeBundle;
     if (bundle == null) return const {};
@@ -165,8 +173,13 @@ class TimelineState extends Equatable {
     if (bundle.homeBase.countryId != null) {
       ids.add(bundle.homeBase.countryId!);
     }
-    if (isIntroPhase) return ids;
-    if (isFinished) return bundle.allCountryIds;
+    if (isIntroPhase) {
+      ids.removeAll(excludedTerritoryIds);
+      return ids;
+    }
+    if (isFinished) {
+      return bundle.allCountryIds.difference(excludedTerritoryIds);
+    }
 
     for (int t = 0; t < trips.length; t++) {
       if (t > currentTripIndex) break;
@@ -186,6 +199,7 @@ class TimelineState extends Equatable {
         }
       }
     }
+    ids.removeAll(excludedTerritoryIds);
     return ids;
   }
 
@@ -211,6 +225,7 @@ class TimelineState extends Equatable {
     bool? isFinished,
     TerritoryUnlockEvent? activeUnlockToast,
     bool clearUnlockToast = false,
+    Set<String>? excludedTerritoryIds,
   }) {
     return TimelineState(
       status: status ?? this.status,
@@ -234,6 +249,7 @@ class TimelineState extends Equatable {
       activeUnlockToast: clearUnlockToast
           ? null
           : (activeUnlockToast ?? this.activeUnlockToast),
+      excludedTerritoryIds: excludedTerritoryIds ?? this.excludedTerritoryIds,
     );
   }
 
@@ -256,5 +272,6 @@ class TimelineState extends Equatable {
     cleanRecordMode,
     isFinished,
     activeUnlockToast,
+    excludedTerritoryIds,
   ];
 }

@@ -279,6 +279,7 @@ class TimelineCubit extends Cubit<TimelineState> {
     TerritoryUnlockEvent? toast = state.activeUnlockToast;
     if (nextProgress >= 0.82 && trip.newlyUnlocked.isNotEmpty) {
       for (final u in trip.newlyUnlocked) {
+        if (state.excludedTerritoryIds.contains(u.territoryId)) continue;
         if (_announcedUnlocks.add(u.territoryId)) {
           toast = u;
           break;
@@ -389,6 +390,66 @@ class TimelineCubit extends Cubit<TimelineState> {
 
   void clearUnlockToast() {
     emit(state.copyWith(clearUnlockToast: true));
+  }
+
+  /// Toggles whether a country (and all of its states) is hidden/excluded as a
+  /// border or layover mistake.
+  void toggleExcludeCountry(String countryId) {
+    final next = Set<String>.from(state.excludedTerritoryIds);
+    final country = _geoIndex.countryById(countryId);
+    final iso = country?.iso2.toUpperCase();
+    final bundle = state.activeBundle;
+
+    final childStateIds = <String>[];
+    if (iso != null && iso.isNotEmpty && bundle != null) {
+      for (final sid in bundle.allStateIds) {
+        final st = _geoIndex.stateById(sid);
+        if (st != null && st.iso2.toUpperCase() == iso) {
+          childStateIds.add(sid);
+        }
+      }
+    }
+
+    if (next.contains(countryId)) {
+      next.remove(countryId);
+      next.removeAll(childStateIds);
+    } else {
+      next.add(countryId);
+      next.addAll(childStateIds);
+    }
+
+    final clearToast =
+        state.activeUnlockToast != null &&
+        next.contains(state.activeUnlockToast!.territoryId);
+    emit(
+      state.copyWith(
+        excludedTerritoryIds: next,
+        clearUnlockToast: clearToast,
+      ),
+    );
+  }
+
+  /// Toggles whether a single state/province is hidden/excluded as a mistake.
+  void toggleExcludeState(String stateId) {
+    final next = Set<String>.from(state.excludedTerritoryIds);
+    if (next.contains(stateId)) {
+      next.remove(stateId);
+    } else {
+      next.add(stateId);
+    }
+    final clearToast =
+        state.activeUnlockToast != null &&
+        next.contains(state.activeUnlockToast!.territoryId);
+    emit(
+      state.copyWith(
+        excludedTerritoryIds: next,
+        clearUnlockToast: clearToast,
+      ),
+    );
+  }
+
+  void restoreAllExcludedTerritories() {
+    emit(state.copyWith(excludedTerritoryIds: const {}));
   }
 
   void resetToUpload() {

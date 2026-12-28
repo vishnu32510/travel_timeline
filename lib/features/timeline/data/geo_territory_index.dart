@@ -19,6 +19,7 @@ class GeoTerritoryIndex {
   List<OfflineAirport> _airports = const [];
 
   Map<String, GeoTerritory> _countryById = const {};
+  Map<String, GeoTerritory> _countryByIso2 = const {};
   Map<String, GeoTerritory> _stateById = const {};
 
   // Coarse 5°x5° spatial grid bucket for ultra-fast state lookup across 4,381 admin-1 shapes.
@@ -32,6 +33,8 @@ class GeoTerritoryIndex {
   List<GeoTerritory> get states => _states;
 
   GeoTerritory? countryById(String id) => _countryById[id];
+  GeoTerritory? countryByIso2(String iso2) =>
+      _countryByIso2[iso2.toUpperCase()];
   GeoTerritory? stateById(String id) => _stateById[id];
 
   /// Loads bundled GeoJSON assets from Flutter's [rootBundle].
@@ -67,6 +70,10 @@ class GeoTerritoryIndex {
     );
 
     _countryById = {for (final c in _countries) c.id: c};
+    _countryByIso2 = {
+      for (final c in _countries)
+        if (c.iso2.isNotEmpty) c.iso2.toUpperCase(): c,
+    };
     _stateById = {for (final s in _states) s.id: s};
 
     _buildSpatialGrid(_countries, _countryGrid);
@@ -100,8 +107,34 @@ class GeoTerritoryIndex {
     _isLoaded = true;
   }
 
-  /// Returns the country containing [point], or null if over international waters.
+  /// Returns the country containing [point], using the high-res state match
+  /// first plus a border-edge disambiguation check to avoid false positives
+  /// right along international borders (e.g., Niagara Falls NY vs Ontario).
   GeoTerritory? lookupCountry(LatLng point) {
+    final st = lookupState(point);
+    if (st != null && st.iso2.isNotEmpty) {
+      final byIso = _countryByIso2[st.iso2.toUpperCase()];
+      if (byIso != null) return byIso;
+    }
+
+    final rawCountry = _rawLookupCountry(point);
+    if (rawCountry == null) return null;
+
+    // Border-edge guard: if point sits within 6 km of the polygon border and
+    // a known city < 8 km away belongs to another country, prefer that country.
+    if (_minDistanceToRingsKm(point, rawCountry.rings) <= 6.0) {
+      final city = nearestCity(point, maxKm: 8.0);
+      if (city != null &&
+          city.iso2.isNotEmpty &&
+          city.iso2.toUpperCase() != rawCountry.iso2.toUpperCase()) {
+        final alt = _countryByIso2[city.iso2.toUpperCase()];
+        if (alt != null) return alt;
+      }
+    }
+    return rawCountry;
+  }
+
+  GeoTerritory? _rawLookupCountry(LatLng point) {
     final candidates = _countryGrid[_gridKey(point.latitude, point.longitude)];
     if (candidates == null) return null;
     for (final territory in candidates) {
@@ -113,17 +146,86 @@ class GeoTerritoryIndex {
     return null;
   }
 
-  /// Returns the state/province containing [point], or null if none matched.
+  /// Returns the state/province containing [point], with border-edge
+  /// disambiguation when a generalized border cuts across a border city.
   GeoTerritory? lookupState(LatLng point) {
     final candidates = _stateGrid[_gridKey(point.latitude, point.longitude)];
     if (candidates == null) return null;
+    GeoTerritory? matched;
     for (final territory in candidates) {
       if (!territory.bbox.contains(point.latitude, point.longitude)) continue;
       if (_containsPoint(territory.rings, point.latitude, point.longitude)) {
-        return territory;
+        matched = territory;
+        break;
       }
     }
-    return null;
+    if (matched == null) return null;
+
+    // Border-edge disambiguation (e.g., Niagara Falls NY 500m from Ontario border)
+    if (_minDistanceToRingsKm(point, matched.rings) <= 6.0) {
+      final city = nearestCity(point, maxKm: 8.0);
+      if (city != null &&
+          city.iso2.isNotEmpty &&
+          city.iso2.toUpperCase() != matched.iso2.toUpperCase()) {
+        final targetIso = city.iso2.toUpperCase();
+        final targetStateName = city.stateName.toLowerCase();
+        for (final cand in candidates) {
+          if (cand.iso2.toUpperCase() != targetIso) continue;
+          if (targetStateName.isNotEmpty &&
+              cand.name.toLowerCase() == targetStateName) {
+            return cand;
+          }
+        }
+        // Fallback: closest state polygon in the city's country
+        GeoTerritory? closestAlt;
+        double bestDist = 12.0;
+        for (final cand in candidates) {
+          if (cand.iso2.toUpperCase() != targetIso) continue;
+          final d = _minDistanceToRingsKm(point, cand.rings);
+          if (d < bestDist) {
+            bestDist = d;
+            closestAlt = cand;
+          }
+        }
+        if (closestAlt != null) return closestAlt;
+      }
+    }
+    return matched;
+  }
+
+  /// Approximate minimum distance (km) from [point] to any segment of [rings].
+  static double _minDistanceToRingsKm(
+    LatLng point,
+    List<List<LatLng>> rings,
+  ) {
+    final cosLat = math.max(0.2, math.cos(point.latitude * math.pi / 180.0));
+    const kmPerDeg = 111.32;
+    double bestSq = double.infinity;
+
+    for (final ring in rings) {
+      for (int i = 0; i < ring.length - 1; i++) {
+        final a = ring[i];
+        final b = ring[i + 1];
+        final ax = (a.longitude - point.longitude) * cosLat;
+        final ay = a.latitude - point.latitude;
+        final bx = (b.longitude - point.longitude) * cosLat;
+        final by = b.latitude - point.latitude;
+        final dx = bx - ax;
+        final dy = by - ay;
+        final lenSq = dx * dx + dy * dy;
+        double distSq;
+        if (lenSq < 1e-12) {
+          distSq = ax * ax + ay * ay;
+        } else {
+          final t = ((-ax * dx - ay * dy) / lenSq).clamp(0.0, 1.0);
+          final px = ax + t * dx;
+          final py = ay + t * dy;
+          distSq = px * px + py * py;
+        }
+        if (distSq < bestSq) bestSq = distSq;
+      }
+    }
+    return bestSq.isFinite ? math.sqrt(bestSq) * kmPerDeg : double.infinity;
   }
 
   /// Finds the closest major city within [maxKm] (defaults to 150 km).

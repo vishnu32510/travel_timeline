@@ -17,6 +17,7 @@ class DynamicModeFooter extends StatelessWidget {
   final VoidCallback onCycleSpeed;
   final VoidCallback onToggleFollow;
   final ValueChanged<int> onJumpToTrip;
+  final VoidCallback onOpenPassport;
 
   const DynamicModeFooter({
     super.key,
@@ -27,6 +28,7 @@ class DynamicModeFooter extends StatelessWidget {
     required this.onCycleSpeed,
     required this.onToggleFollow,
     required this.onJumpToTrip,
+    required this.onOpenPassport,
   });
 
   @override
@@ -121,35 +123,48 @@ class DynamicModeFooter extends StatelessWidget {
             const SizedBox(height: 12),
             Row(
               children: [
-                // Conquered territories pill
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.chromeSurface,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.public_rounded,
-                        size: 14,
-                        color: palette.accentGold,
+                // Tappable conquered territories pill (opens Passport / Edit sheet)
+                InkWell(
+                  onTap: onOpenPassport,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.chromeSurface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: palette.accentGold.withValues(alpha: 0.28),
                       ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '${state.unlockedStateIds.length} states · '
-                        '${state.unlockedCountryIds.length} countries',
-                        style: TextStyle(
-                          color: palette.chromeTextSecondary,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.public_rounded,
+                          size: 14,
+                          color: palette.accentGold,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 5),
+                        Text(
+                          '${state.unlockedStateIds.length} states · '
+                          '${state.unlockedCountryIds.length} countries',
+                          style: TextStyle(
+                            color: palette.chromeTextPrimary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.tune_rounded,
+                          size: 12.5,
+                          color: palette.accentGold,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const Spacer(),

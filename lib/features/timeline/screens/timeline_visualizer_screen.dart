@@ -8,6 +8,7 @@ import '../cubit/timeline_cubit.dart';
 import '../cubit/timeline_state.dart';
 import '../widgets/atlas_conquest_map.dart';
 import '../widgets/dynamic_mode_footer.dart';
+import '../widgets/territory_passport_sheet.dart';
 import '../widgets/trip_header_banner.dart';
 import '../widgets/upload_sync_overlay.dart';
 
@@ -65,6 +66,22 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (_) => ExportGuideSheet(palette: palette),
+    );
+  }
+
+  void _showTerritoryPassport(BuildContext context, AtlasPalette palette) {
+    final cubit = context.read<TimelineCubit>();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => BlocProvider.value(
+        value: cubit,
+        child: TerritoryPassportSheet(
+          geoIndex: cubit.geoIndex,
+          palette: palette,
+        ),
+      ),
     );
   }
 
@@ -213,6 +230,8 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
                           onCycleSpeed: cubit.cycleSpeed,
                           onToggleFollow: cubit.toggleFollowCamera,
                           onJumpToTrip: cubit.jumpToTrip,
+                          onOpenPassport: () =>
+                              _showTerritoryPassport(context, palette),
                         ),
                     ],
                   ),

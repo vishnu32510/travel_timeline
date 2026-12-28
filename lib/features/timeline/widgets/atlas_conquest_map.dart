@@ -259,6 +259,7 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
         focusCountryIsos.add(bundle.homeBase.countryIso2!.toUpperCase());
       }
       for (final cid in bundle.allCountryIds) {
+        if (s.excludedTerritoryIds.contains(cid)) continue;
         final cn = widget.geoIndex.countryById(cid);
         if (cn != null && cn.iso2.isNotEmpty) {
           focusCountryIsos.add(cn.iso2.toUpperCase());
