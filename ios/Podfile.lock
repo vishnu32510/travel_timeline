@@ -1,0 +1,22 @@
+PODS:
+  - code_store_video_export (1.0.0):
+    - Flutter
+  - Flutter (1.0.0)
+
+DEPENDENCIES:
+  - code_store_video_export (from `.symlinks/plugins/code_store_video_export/ios`)
+  - Flutter (from `Flutter`)
+
+EXTERNAL SOURCES:
+  code_store_video_export:
+    :path: ".symlinks/plugins/code_store_video_export/ios"
+  Flutter:
+    :path: Flutter
+
+SPEC CHECKSUMS:
+  code_store_video_export: d5777c0a67810f28be4b72f286b1c406a6a9ea22
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
+
+PODFILE CHECKSUM: 3ba3a73b1b12adcf321a227a745625fe0888cc82
+
+COCOAPODS: 1.16.2

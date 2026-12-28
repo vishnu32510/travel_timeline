@@ -1,7 +1,7 @@
 name: travel_timeline
 description: "RoamLine: Timeline Visualizer — Offline Google Maps Timeline visualizer with Editorial Atlas map, dynamic transport counters, and chronological state/country conquest animations."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.2+3
 
 environment:
   sdk: '>=3.13.1 <4.0.0'
