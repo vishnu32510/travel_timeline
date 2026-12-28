@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/config/app_constants.dart';
@@ -5,7 +7,8 @@ import '../../../core/theme/app_theme.dart';
 import '../cubit/timeline_state.dart';
 
 /// Single-screen hero upload & sync overlay inspired by Plushify's clean launch UX.
-/// Floats directly over the live Editorial Atlas world map.
+/// Floats directly over the live Editorial Atlas world map and includes a compact,
+/// native 60fps 3-step cropped visual export guide right inside the upload card.
 class UploadSyncOverlay extends StatelessWidget {
   final TimelineState state;
   final AtlasPalette palette;
@@ -41,11 +44,11 @@ class UploadSyncOverlay extends StatelessWidget {
       child: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Container(
-                padding: const EdgeInsets.all(26),
+                padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
                   color: palette.chromeBg.withValues(alpha: 0.94),
                   borderRadius: BorderRadius.circular(28),
@@ -123,10 +126,10 @@ class UploadSyncOverlay extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 68,
-              height: 68,
+              width: 62,
+              height: 62,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: palette.accentGold.withValues(alpha: 0.55),
                   width: 1.5,
@@ -140,58 +143,52 @@ class UploadSyncOverlay extends StatelessWidget {
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(16.5),
+                borderRadius: BorderRadius.circular(14.5),
                 child: Image.asset(
                   'assets/icon/app_icon.png',
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => Icon(
                     Icons.explore_rounded,
                     color: palette.accentGold,
-                    size: 30,
+                    size: 28,
                   ),
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Text(
           AppConstants.appName,
           textAlign: TextAlign.center,
           style: TextStyle(
             color: palette.chromeTextPrimary,
-            fontSize: 30,
+            fontSize: 28,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.6,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Text(
           'Google Maps Timeline Visualizer',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: palette.accentGold,
-            fontSize: 13.5,
+            fontSize: 13,
             fontWeight: FontWeight.w700,
-            letterSpacing: 0.4,
+            letterSpacing: 0.3,
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          'Drop your Google Maps Timeline export to animate your flights, drives, and rides while unlocking every state & country you’ve conquered.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: palette.chromeTextSecondary,
-            fontSize: 14,
-            height: 1.45,
-          ),
-        ),
+        const SizedBox(height: 14),
+
+        // Inline 3-step cropped PNG visual guide (native 60fps crossfade, zero GIF lag!)
+        _InlineExportStepCard(palette: palette),
 
         if (state.status == TimelineLoadStatus.error &&
             state.errorMessage != null) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
               color: palette.coralFlight.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(12),
@@ -211,7 +208,7 @@ class UploadSyncOverlay extends StatelessWidget {
           ),
         ],
 
-        const SizedBox(height: 22),
+        const SizedBox(height: 16),
 
         // Primary CTA: Upload & Sync Timeline JSON
         FilledButton.icon(
@@ -221,14 +218,14 @@ class UploadSyncOverlay extends StatelessWidget {
           style: FilledButton.styleFrom(
             backgroundColor: palette.accentGold,
             foregroundColor: palette.chromeBg,
-            padding: const EdgeInsets.symmetric(vertical: 16),
+            padding: const EdgeInsets.symmetric(vertical: 15),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
           ),
         ),
 
-        const SizedBox(height: 10),
+        const SizedBox(height: 9),
 
         // Secondary CTA: Instant Demo Preview
         OutlinedButton.icon(
@@ -246,7 +243,7 @@ class UploadSyncOverlay extends StatelessWidget {
             ),
           ),
           style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 15),
+            padding: const EdgeInsets.symmetric(vertical: 14),
             side: BorderSide(
               color: Colors.white.withValues(alpha: 0.2),
             ),
@@ -256,29 +253,215 @@ class UploadSyncOverlay extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
 
-        // Export instructions link
+        // Compact link for Android & Google Takeout instructions
         TextButton.icon(
           onPressed: onShowExportGuide,
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+          ),
           icon: Icon(
             Icons.help_outline_rounded,
-            size: 16,
+            size: 15,
             color: palette.chromeTextSecondary,
           ),
           label: Text(
-            'How to export from Google Maps (iOS & Android)',
+            'Android & Google Takeout instructions',
             style: TextStyle(
               color: palette.chromeTextSecondary,
-              fontSize: 12.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
         ),
 
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         _PrivacyBadge(palette: palette),
       ],
+    );
+  }
+}
+
+/// Compact inline 3-step cropped PNG switcher right inside the upload card.
+/// Uses native 60fps AnimatedSwitcher over lightweight static PNG strips (no GIF overhead).
+class _InlineExportStepCard extends StatefulWidget {
+  final AtlasPalette palette;
+
+  const _InlineExportStepCard({required this.palette});
+
+  @override
+  State<_InlineExportStepCard> createState() => _InlineExportStepCardState();
+}
+
+class _InlineExportStepCardState extends State<_InlineExportStepCard> {
+  static const _steps = [
+    (
+      tab: '1. Settings',
+      caption: 'Google Maps → Profile photo → Settings',
+      asset: 'assets/images/export_step_1.png',
+    ),
+    (
+      tab: '2. Privacy',
+      caption: 'Tap Location & privacy',
+      asset: 'assets/images/export_step_2.png',
+    ),
+    (
+      tab: '3. Export',
+      caption: 'Tap Export Timeline data → Save JSON',
+      asset: 'assets/images/export_step_3.png',
+    ),
+  ];
+
+  int _index = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _startAutoAdvance();
+  }
+
+  void _startAutoAdvance() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(milliseconds: 2800), (_) {
+      if (!mounted) return;
+      setState(() => _index = (_index + 1) % _steps.length);
+    });
+  }
+
+  void _selectStep(int i) {
+    setState(() => _index = i);
+    _startAutoAdvance();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.palette;
+    final step = _steps[_index];
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: p.chromeSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.08),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.file_download_outlined,
+                size: 14,
+                color: p.accentGold,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'How to get Timeline.json',
+                  style: TextStyle(
+                    color: p.chromeTextPrimary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          // 3 tappable step pills
+          Row(
+            children: List.generate(_steps.length, (i) {
+              final selected = i == _index;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: i == _steps.length - 1 ? 0 : 6),
+                  child: InkWell(
+                    onTap: () => _selectStep(i),
+                    borderRadius: BorderRadius.circular(10),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? p.accentGold
+                            : p.chromeBg.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        _steps[i].tab,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: selected ? p.chromeBg : p.chromeTextSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+
+          const SizedBox(height: 9),
+
+          // Smooth native 60fps crossfade of cropped static PNG strip
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              height: 98,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                child: Image.asset(
+                  step.asset,
+                  key: ValueKey(step.asset),
+                  width: double.infinity,
+                  height: 98,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => Container(
+                    color: p.chromeBg,
+                    alignment: Alignment.center,
+                    child: Text(
+                      step.caption,
+                      style: TextStyle(
+                        color: p.chromeTextSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 7),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: Text(
+              step.caption,
+              key: ValueKey(step.caption),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: p.chromeTextSecondary,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -315,8 +498,8 @@ class _PrivacyBadge extends StatelessWidget {
   }
 }
 
-/// Modal bottom sheet showing an animated walkthrough GIF + quick steps
-/// to export Timeline.json on iOS & Android.
+/// Modal bottom sheet showing full iOS, Android, and Google Takeout steps
+/// with crisp static cropped previews (zero GIF lag).
 class ExportGuideSheet extends StatelessWidget {
   final AtlasPalette palette;
 
@@ -324,7 +507,7 @@ class ExportGuideSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxH = MediaQuery.sizeOf(context).height * 0.86;
+    final maxH = MediaQuery.sizeOf(context).height * 0.82;
     return Container(
       constraints: BoxConstraints(maxHeight: maxH),
       decoration: BoxDecoration(
@@ -354,50 +537,14 @@ class ExportGuideSheet extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                'How to Export Google Maps Timeline',
+                'Export Google Maps Timeline',
                 style: TextStyle(
                   color: palette.chromeTextPrimary,
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Watch the 3-step walkthrough below, then pick your saved JSON file.',
-                style: TextStyle(
-                  color: palette.chromeTextSecondary,
-                  fontSize: 12.5,
-                ),
-              ),
               const SizedBox(height: 14),
-              // Animated PII-free 3-step GIF walkthrough
-              Center(
-                child: Container(
-                  constraints: const BoxConstraints(maxHeight: 390),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: palette.accentGold.withValues(alpha: 0.4),
-                      width: 1.4,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(18.5),
-                    child: Image.asset(
-                      'assets/images/export_guide_ios.gif',
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
               _StepBlock(
                 title: 'On iPhone (iOS Google Maps)',
                 steps:
