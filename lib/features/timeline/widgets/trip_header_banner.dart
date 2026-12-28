@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../cubit/timeline_state.dart';
+import '../models/travel_trip.dart';
 
 /// Top dark teal Editorial banner matching the reference screenshots:
 /// - Intro: "My 2026 on the map" / "Home base · St. Cloud, Minnesota"
-/// - Active trip: "Trip 2 of 14" (gold) / "Tucson" (bold) / "MSP → Tucson · 2,087 km"
+/// - Active trip: "Trip 2 of 14 · Jan 2026" (gold) / "Tucson" (bold) / "MSP → Tucson · 2,087 km"
 class TripHeaderBanner extends StatelessWidget {
   final TimelineState state;
   final AtlasPalette palette;
@@ -13,6 +15,7 @@ class TripHeaderBanner extends StatelessWidget {
   final VoidCallback onToggleTheme;
   final VoidCallback onUploadNew;
   final VoidCallback onToggleCleanMode;
+  final VoidCallback onOpenExportSheet;
 
   const TripHeaderBanner({
     super.key,
@@ -22,6 +25,7 @@ class TripHeaderBanner extends StatelessWidget {
     required this.onToggleTheme,
     required this.onUploadNew,
     required this.onToggleCleanMode,
+    required this.onOpenExportSheet,
   });
 
   @override
@@ -42,22 +46,29 @@ class TripHeaderBanner extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Top utility row (hidden in Clean Record Mode for spotless Reels!)
+          // Top utility row (hidden in Clean Reel Mode & during MP4 export!)
           if (!state.cleanRecordMode)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Row(
                 children: [
-                  // Year selector pill
                   if (bundle != null)
-                    _YearPill(
-                      label: state.selectedYear == null
-                          ? 'All Time'
-                          : '${state.selectedYear}',
-                      palette: palette,
-                      onTap: onTapYearSelector,
+                    Flexible(
+                      child: _YearPill(
+                        label: state.windowLabel,
+                        palette: palette,
+                        onTap: onTapYearSelector,
+                      ),
                     ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
+                  _HeaderIconButton(
+                    icon: Icons.ios_share_rounded,
+                    tooltip: 'Export MP4 Reel or Summary PNG',
+                    palette: palette,
+                    highlight: true,
+                    onTap: onOpenExportSheet,
+                  ),
+                  const SizedBox(width: 6),
                   _HeaderIconButton(
                     icon: Icons.upload_file_rounded,
                     tooltip: 'Upload Timeline JSON',
@@ -86,12 +97,12 @@ class TripHeaderBanner extends StatelessWidget {
 
           // Main editorial headline
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 280),
+            duration: const Duration(milliseconds: 260),
             transitionBuilder: (child, anim) => FadeTransition(
               opacity: anim,
               child: SlideTransition(
                 position: Tween<Offset>(
-                  begin: const Offset(0, 0.08),
+                  begin: const Offset(0, 0.06),
                   end: Offset.zero,
                 ).animate(anim),
                 child: child,
@@ -105,8 +116,8 @@ class TripHeaderBanner extends StatelessWidget {
   }
 
   Widget _buildTitleBlock(
-    dynamic bundle,
-    dynamic trip,
+    TimelineYearBundle? bundle,
+    TravelTrip? trip,
     int totalTrips,
   ) {
     if (bundle == null) {
@@ -114,13 +125,18 @@ class TripHeaderBanner extends StatelessWidget {
     }
 
     if (state.isIntroPhase || trip == null) {
+      final introTitle = state.hasCustomDateRange
+          ? state.windowLabel
+          : bundle.title;
       return Column(
-        key: ValueKey('intro_${state.selectedYear}'),
+        key: ValueKey('intro_${state.windowLabel}_${bundle.homeBase.cityName}'),
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            bundle.title,
+            introTitle,
             textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: palette.chromeTextPrimary,
               fontSize: 28,
@@ -148,14 +164,17 @@ class TripHeaderBanner extends StatelessWidget {
     if (state.isFinished) {
       final countries = state.unlockedCountryIds.length;
       final statesCount = state.unlockedStateIds.length;
+      final bannerTag = state.hasCustomDateRange
+          ? state.windowLabel.toUpperCase()
+          : (state.selectedYear == null
+                ? 'JOURNEY COMPLETE'
+                : '${state.selectedYear} CONQUERED');
       return Column(
-        key: const ValueKey('finished_summary'),
+        key: ValueKey('finished_${statesCount}_$countries'),
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            state.selectedYear == null
-                ? 'JOURNEY COMPLETE'
-                : '${state.selectedYear} CONQUERED',
+            bannerTag,
             style: TextStyle(
               color: palette.accentGold,
               fontSize: 12,
@@ -190,18 +209,23 @@ class TripHeaderBanner extends StatelessWidget {
 
     final leg = state.activeLeg;
     final routeSubtitle = leg != null
-        ? '${leg.displayOrigin} → ${leg.displayDestination} · ${_formatKm(leg.distanceKm)}'
-        : trip.subtitle;
+        ? '${leg.displayOrigin} → ${leg.displayDestination} · ${state.formatDistance(leg.distanceKm)}'
+        : '${trip.originLabel} → ${trip.destinationLabel} · ${state.formatDistance(trip.distanceKm)}';
     final headlineTitle = leg != null && leg.endLabel.isNotEmpty
         ? leg.endLabel
         : trip.destinationTitle;
+    final dateStamp = DateFormat(
+      'MMM yyyy',
+    ).format((leg?.startTime ?? trip.startTime).toLocal());
 
     return Column(
-      key: ValueKey('trip_${trip.index}_${state.currentLegIndex}'),
+      key: ValueKey(
+        'trip_${trip.index}_${state.currentLegIndex}_${state.useMiles}',
+      ),
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'Trip ${trip.index + 1} of $totalTrips',
+          'Trip ${trip.index + 1} of $totalTrips  ·  $dateStamp',
           style: TextStyle(
             color: palette.accentGold,
             fontSize: 13.5,
@@ -238,17 +262,6 @@ class TripHeaderBanner extends StatelessWidget {
       ],
     );
   }
-
-  static String _formatKm(double km) {
-    final rounded = km.round();
-    final str = rounded.toString();
-    final buf = StringBuffer();
-    for (int i = 0; i < str.length; i++) {
-      if (i > 0 && (str.length - i) % 3 == 0) buf.write(',');
-      buf.write(str[i]);
-    }
-    return '${buf.toString()} km';
-  }
 }
 
 class _YearPill extends StatelessWidget {
@@ -268,7 +281,7 @@ class _YearPill extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
           color: palette.chromeSurface,
           borderRadius: BorderRadius.circular(20),
@@ -285,12 +298,16 @@ class _YearPill extends StatelessWidget {
               color: palette.accentGold,
             ),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: palette.chromeTextPrimary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: palette.chromeTextPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
             const SizedBox(width: 2),
@@ -310,12 +327,14 @@ class _HeaderIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final AtlasPalette palette;
+  final bool highlight;
   final VoidCallback onTap;
 
   const _HeaderIconButton({
     required this.icon,
     required this.tooltip,
     required this.palette,
+    this.highlight = false,
     required this.onTap,
   });
 
@@ -330,13 +349,21 @@ class _HeaderIconButton extends StatelessWidget {
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: palette.chromeSurface,
+            color: highlight
+                ? palette.accentGold.withValues(alpha: 0.16)
+                : palette.chromeSurface,
             shape: BoxShape.circle,
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
+              color: highlight
+                  ? palette.accentGold.withValues(alpha: 0.5)
+                  : Colors.white.withValues(alpha: 0.08),
             ),
           ),
-          child: Icon(icon, size: 17, color: palette.chromeTextPrimary),
+          child: Icon(
+            icon,
+            size: 17,
+            color: highlight ? palette.accentGold : palette.chromeTextPrimary,
+          ),
         ),
       ),
     );

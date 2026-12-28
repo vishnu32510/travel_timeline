@@ -105,4 +105,28 @@ class TerritoryUnlockEvent {
     if (a < 65 || a > 90 || b < 65 || b > 90) return '🌍';
     return String.fromCharCodes([0x1F1E6 + (a - 65), 0x1F1E6 + (b - 65)]);
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': territoryId,
+    'n': name,
+    'cn': countryName,
+    'c': iso2,
+    'ic': isCountry,
+    'at': unlockedAt.millisecondsSinceEpoch,
+    'ti': tripIndex,
+  };
+
+  factory TerritoryUnlockEvent.fromJson(Map<String, dynamic> j) =>
+      TerritoryUnlockEvent(
+        territoryId: j['id'] as String,
+        name: j['n'] as String,
+        countryName: j['cn'] as String,
+        iso2: j['c'] as String,
+        isCountry: j['ic'] as bool,
+        unlockedAt: DateTime.fromMillisecondsSinceEpoch(
+          j['at'] as int,
+          isUtc: true,
+        ),
+        tripIndex: j['ti'] as int,
+      );
 }

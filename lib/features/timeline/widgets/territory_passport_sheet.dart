@@ -7,8 +7,10 @@ import '../cubit/timeline_state.dart';
 import '../data/geo_territory_index.dart';
 import '../models/geo_territory.dart';
 
-/// Interactive Territory Passport sheet where users can inspect every unlocked
-/// country & state/province and toggle off any border-GPS or airport-layover mistakes.
+/// Interactive Territory Passport sheet showing:
+/// - % of World conquered (out of 195 countries)
+/// - Home Country state progress (e.g., 14 / 50 US States · 28%)
+/// - 1-tap toggle chips to hide/restore any GPS or border-crossing mistakes
 class TerritoryPassportSheet extends StatelessWidget {
   final GeoTerritoryIndex geoIndex;
   final AtlasPalette palette;
@@ -18,6 +20,8 @@ class TerritoryPassportSheet extends StatelessWidget {
     required this.geoIndex,
     required this.palette,
   });
+
+  static const int _totalWorldCountries = 195;
 
   String _flagEmoji(String iso2) {
     final code = iso2.toUpperCase();
@@ -54,14 +58,32 @@ class TerritoryPassportSheet extends StatelessWidget {
         final excluded = state.excludedTerritoryIds;
         final activeCountries = countries
             .where((c) => !excluded.contains(c.id))
-            .length;
+            .toList();
         final activeStates = states
             .where((s) => !excluded.contains(s.id))
-            .length;
+            .toList();
+
+        final worldPct = (activeCountries.length / _totalWorldCountries * 100)
+            .clamp(0.0, 100.0);
+
+        // Compute Home Country state progress (e.g., "14 / 50 US States")
+        final homeIso = (bundle.homeBase.countryIso2 ?? '').toUpperCase();
+        final homeCountryTotalStates = homeIso.isNotEmpty
+            ? geoIndex.totalStatesForCountry(homeIso)
+            : 0;
+        final homeCountryActiveStates = homeIso.isNotEmpty
+            ? activeStates.where((s) => s.iso2.toUpperCase() == homeIso).length
+            : 0;
+        final homePct = homeCountryTotalStates > 0
+            ? (homeCountryActiveStates / homeCountryTotalStates * 100).clamp(
+                0.0,
+                100.0,
+              )
+            : 0.0;
 
         return Container(
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.84,
           ),
           decoration: BoxDecoration(
             color: palette.chromeBg,
@@ -95,7 +117,7 @@ class TerritoryPassportSheet extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Unlocked Territories',
+                            'Travel Passport',
                             style: TextStyle(
                               color: palette.chromeTextPrimary,
                               fontSize: 20,
@@ -104,7 +126,7 @@ class TerritoryPassportSheet extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '$activeCountries countries · $activeStates states — tap to remove GPS or border mistakes',
+                            'Tap any chip to hide or restore border & layover mistakes',
                             style: TextStyle(
                               color: palette.chromeTextSecondary,
                               fontSize: 12,
@@ -127,14 +149,48 @@ class TerritoryPassportSheet extends StatelessWidget {
                       ),
                   ],
                 ),
+
                 const SizedBox(height: 14),
+
+                // World & Home Country Conquest Progress Cards
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ProgressStatCard(
+                        title: 'World Conquered',
+                        value: '${worldPct.toStringAsFixed(1)}%',
+                        subtitle:
+                            '${activeCountries.length} / $_totalWorldCountries countries',
+                        progress: worldPct / 100.0,
+                        palette: palette,
+                      ),
+                    ),
+                    if (homeCountryTotalStates > 0) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ProgressStatCard(
+                          title: '${_flagEmoji(homeIso)} $homeIso States',
+                          value: '${homePct.toStringAsFixed(0)}%',
+                          subtitle:
+                              '$homeCountryActiveStates / $homeCountryTotalStates unlocked',
+                          progress: homePct / 100.0,
+                          palette: palette,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
                     children: [
                       if (countries.isNotEmpty) ...[
                         _SectionHeader(
-                          title: 'COUNTRIES (${countries.length})',
+                          title:
+                              'COUNTRIES (${activeCountries.length}/${countries.length})',
                           palette: palette,
                         ),
                         const SizedBox(height: 8),
@@ -156,7 +212,8 @@ class TerritoryPassportSheet extends StatelessWidget {
                       ],
                       if (states.isNotEmpty) ...[
                         _SectionHeader(
-                          title: 'STATES & PROVINCES (${states.length})',
+                          title:
+                              'STATES & PROVINCES (${activeStates.length}/${states.length})',
                           palette: palette,
                         ),
                         const SizedBox(height: 8),
@@ -183,6 +240,80 @@ class TerritoryPassportSheet extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _ProgressStatCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final String subtitle;
+  final double progress;
+  final AtlasPalette palette;
+
+  const _ProgressStatCard({
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.progress,
+    required this.palette,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.chromeSurface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: palette.accentGold.withValues(alpha: 0.22),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.chromeTextSecondary,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              color: palette.accentGold,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.chromeTextSecondary,
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: progress.clamp(0.0, 1.0),
+              minHeight: 4,
+              backgroundColor: palette.progressTrack,
+              valueColor: AlwaysStoppedAnimation(palette.accentGold),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

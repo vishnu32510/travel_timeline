@@ -37,6 +37,32 @@ class GeoTerritoryIndex {
       _countryByIso2[iso2.toUpperCase()];
   GeoTerritory? stateById(String id) => _stateById[id];
 
+  /// Total states/provinces in our atlas for a given country ISO2 (e.g., US = 50/51).
+  int totalStatesForCountry(String iso2) {
+    final code = iso2.toUpperCase();
+    if (code == 'US') return 50;
+    return _states.where((s) => s.iso2.toUpperCase() == code).length;
+  }
+
+  /// Offline search across our bundled 5,500 world cities for Home Base override.
+  List<OfflineCity> searchCities(String query, {int limit = 25}) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return _cities.take(limit).toList(growable: false);
+    final startsWith = <OfflineCity>[];
+    final contains = <OfflineCity>[];
+    for (final c in _cities) {
+      final nameL = c.name.toLowerCase();
+      final stateL = c.stateName.toLowerCase();
+      if (nameL.startsWith(q)) {
+        startsWith.add(c);
+      } else if (nameL.contains(q) || stateL.contains(q)) {
+        contains.add(c);
+      }
+      if (startsWith.length >= limit) break;
+    }
+    return [...startsWith, ...contains].take(limit).toList(growable: false);
+  }
+
   /// Loads bundled GeoJSON assets from Flutter's [rootBundle].
   Future<void> ensureLoaded() async {
     if (_isLoaded) return;

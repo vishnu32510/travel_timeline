@@ -2,11 +2,13 @@ import 'dart:isolate';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show HapticFeedback, rootBundle;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/app_constants.dart';
 import '../data/geo_territory_index.dart';
+import '../data/timeline_cache_service.dart';
 import '../data/timeline_json_parser.dart';
 import '../data/trip_builder.dart';
 import '../models/geo_territory.dart';
@@ -15,22 +17,50 @@ import 'timeline_state.dart';
 
 class TimelineCubit extends Cubit<TimelineState> {
   final GeoTerritoryIndex _geoIndex;
+  final TimelineCacheService _cacheService;
 
-  // Cached raw asset strings so background isolates can build their own fast index.
   String? _countriesJson;
   String? _statesJson;
   String? _placesJson;
 
   final Set<String> _announcedUnlocks = {};
 
-  TimelineCubit(this._geoIndex) : super(const TimelineState());
+  TimelineCubit(
+    this._geoIndex, {
+    TimelineCacheService? cacheService,
+  }) : _cacheService = cacheService ?? TimelineCacheService(),
+       super(const TimelineState());
 
   GeoTerritoryIndex get geoIndex => _geoIndex;
 
   Future<void> initialize() async {
     try {
       await _ensureGeoAssetsLoaded();
-      emit(state.copyWith(geoReady: true));
+      final cached = await _cacheService.load();
+      if (cached != null && cached.dataset.yearBundles.isNotEmpty) {
+        emit(
+          state.copyWith(
+            geoReady: true,
+            status: TimelineLoadStatus.ready,
+            dataset: cached.dataset,
+            selectedYear: cached.selectedYear,
+            setSelectedYearNull: cached.selectedYear == null,
+            useMiles: cached.useMiles,
+            excludedTerritoryIds: cached.excludedTerritoryIds,
+            homeBaseOverride: cached.homeBaseOverride,
+            isCachedLocal: true,
+            isIntroPhase: true,
+            introProgress: 0.0,
+            currentTripIndex: 0,
+            currentLegIndex: 0,
+            legProgress: 0.0,
+            isFinished: false,
+            isPlaying: true,
+          ),
+        );
+      } else {
+        emit(state.copyWith(geoReady: true));
+      }
     } catch (e) {
       emit(
         state.copyWith(
@@ -61,6 +91,20 @@ class TimelineCubit extends Cubit<TimelineState> {
     }
   }
 
+  Future<void> _persistSnapshot() async {
+    final ds = state.dataset;
+    if (ds == null) return;
+    await _cacheService.save(
+      CachedTimelineSnapshot(
+        dataset: ds,
+        selectedYear: state.selectedYear,
+        useMiles: state.useMiles,
+        excludedTerritoryIds: state.excludedTerritoryIds,
+        homeBaseOverride: state.homeBaseOverride,
+      ),
+    );
+  }
+
   /// Opens the native file picker for `.json` or `.zip` Google Maps Timeline files.
   Future<void> pickAndSyncTimelineFile() async {
     try {
@@ -81,7 +125,7 @@ class TimelineCubit extends Cubit<TimelineState> {
         return;
       }
 
-      await syncFromBytes(bytes, sourceName: picked.name);
+      await syncFromBytes(bytes, sourceName: picked.name, persistLocally: true);
     } catch (e) {
       emit(
         state.copyWith(
@@ -97,7 +141,11 @@ class TimelineCubit extends Cubit<TimelineState> {
     try {
       final data = await rootBundle.load(AppConstants.demoTimelineAsset);
       final bytes = data.buffer.asUint8List();
-      await syncFromBytes(bytes, sourceName: 'Demo 2026 Journey');
+      await syncFromBytes(
+        bytes,
+        sourceName: 'Demo 2026 Journey',
+        persistLocally: false,
+      );
     } catch (e) {
       emit(
         state.copyWith(
@@ -112,6 +160,7 @@ class TimelineCubit extends Cubit<TimelineState> {
   Future<void> syncFromBytes(
     Uint8List bytes, {
     required String sourceName,
+    bool persistLocally = true,
   }) async {
     emit(
       state.copyWith(
@@ -174,7 +223,6 @@ class TimelineCubit extends Cubit<TimelineState> {
         return;
       }
 
-      // Default to the most recent year that actually has trips; fallback to All Time.
       int? initialYear;
       for (final y in dataset.availableYears) {
         if ((dataset.bundleFor(y)?.trips.isNotEmpty ?? false)) {
@@ -191,6 +239,10 @@ class TimelineCubit extends Cubit<TimelineState> {
           dataset: dataset,
           selectedYear: initialYear,
           setSelectedYearNull: initialYear == null,
+          clearCustomDateRange: true,
+          clearHomeBaseOverride: true,
+          excludedTerritoryIds: const {},
+          isCachedLocal: persistLocally,
           isIntroPhase: true,
           introProgress: 0.0,
           currentTripIndex: 0,
@@ -201,6 +253,10 @@ class TimelineCubit extends Cubit<TimelineState> {
           clearUnlockToast: true,
         ),
       );
+
+      if (persistLocally) {
+        await _persistSnapshot();
+      }
     } catch (e) {
       emit(
         state.copyWith(
@@ -219,6 +275,28 @@ class TimelineCubit extends Cubit<TimelineState> {
       state.copyWith(
         selectedYear: year,
         setSelectedYearNull: year == null,
+        clearCustomDateRange: true,
+        isIntroPhase: true,
+        introProgress: 0.0,
+        currentTripIndex: 0,
+        currentLegIndex: 0,
+        legProgress: 0.0,
+        isFinished: false,
+        isPlaying: true,
+        clearUnlockToast: true,
+      ),
+    );
+    if (state.isCachedLocal) _persistSnapshot();
+  }
+
+  /// Applies a custom vacation date range filter (e.g., "Nov 1 – Nov 14, 2026").
+  void setCustomDateRange(DateTime start, DateTime end) {
+    if (state.dataset == null) return;
+    _announcedUnlocks.clear();
+    emit(
+      state.copyWith(
+        customStartDate: start,
+        customEndDate: end,
         isIntroPhase: true,
         introProgress: 0.0,
         currentTripIndex: 0,
@@ -231,9 +309,60 @@ class TimelineCubit extends Cubit<TimelineState> {
     );
   }
 
+  void clearCustomDateRange() {
+    if (!state.hasCustomDateRange) return;
+    _announcedUnlocks.clear();
+    emit(
+      state.copyWith(
+        clearCustomDateRange: true,
+        isIntroPhase: true,
+        introProgress: 0.0,
+        currentTripIndex: 0,
+        currentLegIndex: 0,
+        legProgress: 0.0,
+        isFinished: false,
+        isPlaying: true,
+        clearUnlockToast: true,
+      ),
+    );
+  }
+
+  /// Overrides the Home Base city using any offline city from our bundled atlas.
+  void setHomeBaseFromCity(OfflineCity city) {
+    final loc = LatLng(city.lat, city.lng);
+    final st = _geoIndex.lookupState(loc);
+    final cn = _geoIndex.lookupCountry(loc);
+    final info = HomeBaseInfo(
+      location: loc,
+      cityName: city.name,
+      stateName: st?.name ?? city.stateName,
+      countryName: cn?.name ?? st?.countryName ?? '',
+      countryIso2: cn?.iso2 ?? st?.iso2 ?? city.iso2,
+      stateId: st?.id,
+      countryId: cn?.id,
+    );
+    emit(state.copyWith(homeBaseOverride: info));
+    if (state.isCachedLocal) _persistSnapshot();
+  }
+
+  void clearHomeBaseOverride() {
+    emit(state.copyWith(clearHomeBaseOverride: true));
+    if (state.isCachedLocal) _persistSnapshot();
+  }
+
+  /// Toggles kilometers vs miles on the floating distance pill & trip subtitles.
+  void toggleDistanceUnit() {
+    HapticFeedback.selectionClick();
+    emit(state.copyWith(useMiles: !state.useMiles));
+    if (state.isCachedLocal) _persistSnapshot();
+  }
+
   /// Called on each frame (~60fps) by the screen's Ticker while `isPlaying` is true.
-  void advanceFrame(double dtSeconds) {
-    if (!state.isPlaying || state.status != TimelineLoadStatus.ready) return;
+  void advanceFrame(double dtSeconds, {bool silent = false}) {
+    if ((!state.isPlaying && !silent) ||
+        state.status != TimelineLoadStatus.ready) {
+      return;
+    }
     final trips = state.trips;
     if (trips.isEmpty) {
       emit(state.copyWith(isPlaying: false, isIntroPhase: true));
@@ -244,8 +373,9 @@ class TimelineCubit extends Cubit<TimelineState> {
 
     // 1. Brief intro splash ("My 2026 on the map") before launching Trip 1
     if (state.isIntroPhase) {
-      const introDurationSec = 1.8;
-      final nextIntro = state.introProgress + (dtSeconds * speed) / introDurationSec;
+      const introDurationSec = 1.6;
+      final nextIntro =
+          state.introProgress + (dtSeconds * speed) / introDurationSec;
       if (nextIntro >= 1.0) {
         emit(
           state.copyWith(
@@ -270,18 +400,20 @@ class TimelineCubit extends Cubit<TimelineState> {
     final trip = trips[state.currentTripIndex];
     final leg = trip.legs[state.currentLegIndex];
 
-    // Smooth pacing: flights take ~1.9s, ground legs ~1.25s at 1x speed
-    final legDurationSec = leg.mode.name == 'flight' ? 1.9 : 1.25;
+    final legDurationSec = leg.mode.name == 'flight' ? 1.85 : 1.2;
     final nextProgress =
         state.legProgress + (dtSeconds * speed) / legDurationSec;
 
-    // Check if an unlock toast should fire upon arriving at destination (>=0.82)
+    // Trigger unlock toast + subtle haptic tick when conquering a new state/country
     TerritoryUnlockEvent? toast = state.activeUnlockToast;
     if (nextProgress >= 0.82 && trip.newlyUnlocked.isNotEmpty) {
       for (final u in trip.newlyUnlocked) {
         if (state.excludedTerritoryIds.contains(u.territoryId)) continue;
         if (_announcedUnlocks.add(u.territoryId)) {
           toast = u;
+          if (!silent) {
+            HapticFeedback.mediumImpact();
+          }
           break;
         }
       }
@@ -292,7 +424,6 @@ class TimelineCubit extends Cubit<TimelineState> {
       return;
     }
 
-    // Advance to next leg in current trip
     if (state.currentLegIndex + 1 < trip.legs.length) {
       emit(
         state.copyWith(
@@ -304,7 +435,6 @@ class TimelineCubit extends Cubit<TimelineState> {
       return;
     }
 
-    // Advance to next trip
     if (state.currentTripIndex + 1 < trips.length) {
       emit(
         state.copyWith(
@@ -317,7 +447,6 @@ class TimelineCubit extends Cubit<TimelineState> {
       return;
     }
 
-    // Finished all trips!
     emit(
       state.copyWith(
         legProgress: 1.0,
@@ -328,8 +457,76 @@ class TimelineCubit extends Cubit<TimelineState> {
     );
   }
 
+  /// Prepares deterministic clean-mode export state (paused from live Ticker).
+  void beginExportMode({required String label, bool startFromBeginning = true}) {
+    _announcedUnlocks.clear();
+    final tripsCount = state.trips.length;
+    // Automatically pace export speed so the full replay fits smoothly inside ~12-16s
+    final autoSpeed = tripsCount <= 4
+        ? 1.2
+        : tripsCount <= 10
+        ? 2.2
+        : 3.8;
+    emit(
+      state.copyWith(
+        isExporting: true,
+        exportProgress: 0.02,
+        exportLabel: label,
+        isPlaying: false,
+        cleanRecordMode: true,
+        followCamera: true,
+        speedMultiplier: startFromBeginning ? autoSpeed : state.speedMultiplier,
+        isIntroPhase: startFromBeginning ? true : state.isIntroPhase,
+        introProgress: startFromBeginning ? 0.0 : state.introProgress,
+        currentTripIndex: startFromBeginning ? 0 : state.currentTripIndex,
+        currentLegIndex: startFromBeginning ? 0 : state.currentLegIndex,
+        legProgress: startFromBeginning ? 0.0 : state.legProgress,
+        isFinished: startFromBeginning ? false : state.isFinished,
+        clearUnlockToast: startFromBeginning,
+      ),
+    );
+  }
+
+  void updateExportProgress(double progress, {String? label}) {
+    emit(
+      state.copyWith(
+        exportProgress: progress.clamp(0.0, 1.0),
+        exportLabel: label ?? state.exportLabel,
+      ),
+    );
+  }
+
+  void endExportMode({
+    required bool restoreCleanMode,
+    required double restoreSpeed,
+  }) {
+    emit(
+      state.copyWith(
+        isExporting: false,
+        exportProgress: 0.0,
+        exportLabel: '',
+        cleanRecordMode: restoreCleanMode,
+        speedMultiplier: restoreSpeed,
+      ),
+    );
+  }
+
+  /// Jumps directly to the completed summary state (for crisp PNG summary card export).
+  void jumpToSummaryState() {
+    emit(
+      state.copyWith(
+        isIntroPhase: false,
+        isFinished: true,
+        isPlaying: false,
+        legProgress: 1.0,
+        clearUnlockToast: true,
+      ),
+    );
+  }
+
   void togglePlayPause() {
     if (state.status != TimelineLoadStatus.ready) return;
+    HapticFeedback.selectionClick();
     if (state.isFinished) {
       replay();
       return;
@@ -357,6 +554,7 @@ class TimelineCubit extends Cubit<TimelineState> {
   void jumpToTrip(int tripIndex) {
     final trips = state.trips;
     if (trips.isEmpty) return;
+    HapticFeedback.selectionClick();
     final clamped = tripIndex.clamp(0, trips.length - 1);
     emit(
       state.copyWith(
@@ -372,6 +570,7 @@ class TimelineCubit extends Cubit<TimelineState> {
   }
 
   void cycleSpeed() {
+    HapticFeedback.selectionClick();
     final next = switch (state.speedMultiplier) {
       < 1.5 => 2.0,
       < 3.0 => 4.0,
@@ -381,10 +580,12 @@ class TimelineCubit extends Cubit<TimelineState> {
   }
 
   void toggleFollowCamera() {
+    HapticFeedback.selectionClick();
     emit(state.copyWith(followCamera: !state.followCamera));
   }
 
   void toggleCleanRecordMode() {
+    HapticFeedback.selectionClick();
     emit(state.copyWith(cleanRecordMode: !state.cleanRecordMode));
   }
 
@@ -392,9 +593,8 @@ class TimelineCubit extends Cubit<TimelineState> {
     emit(state.copyWith(clearUnlockToast: true));
   }
 
-  /// Toggles whether a country (and all of its states) is hidden/excluded as a
-  /// border or layover mistake.
   void toggleExcludeCountry(String countryId) {
+    HapticFeedback.selectionClick();
     final next = Set<String>.from(state.excludedTerritoryIds);
     final country = _geoIndex.countryById(countryId);
     final iso = country?.iso2.toUpperCase();
@@ -427,10 +627,11 @@ class TimelineCubit extends Cubit<TimelineState> {
         clearUnlockToast: clearToast,
       ),
     );
+    if (state.isCachedLocal) _persistSnapshot();
   }
 
-  /// Toggles whether a single state/province is hidden/excluded as a mistake.
   void toggleExcludeState(String stateId) {
+    HapticFeedback.selectionClick();
     final next = Set<String>.from(state.excludedTerritoryIds);
     if (next.contains(stateId)) {
       next.remove(stateId);
@@ -446,10 +647,26 @@ class TimelineCubit extends Cubit<TimelineState> {
         clearUnlockToast: clearToast,
       ),
     );
+    if (state.isCachedLocal) _persistSnapshot();
   }
 
   void restoreAllExcludedTerritories() {
+    HapticFeedback.selectionClick();
     emit(state.copyWith(excludedTerritoryIds: const {}));
+    if (state.isCachedLocal) _persistSnapshot();
+  }
+
+  /// Clears saved local cache & returns cleanly to the upload screen.
+  Future<void> clearSavedDataAndReset() async {
+    await _cacheService.clear();
+    _announcedUnlocks.clear();
+    emit(
+      TimelineState(
+        status: TimelineLoadStatus.idle,
+        geoReady: state.geoReady,
+        useMiles: state.useMiles,
+      ),
+    );
   }
 
   void resetToUpload() {
@@ -458,6 +675,7 @@ class TimelineCubit extends Cubit<TimelineState> {
       TimelineState(
         status: TimelineLoadStatus.idle,
         geoReady: state.geoReady,
+        useMiles: state.useMiles,
       ),
     );
   }

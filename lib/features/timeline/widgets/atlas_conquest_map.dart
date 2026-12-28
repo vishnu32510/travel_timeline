@@ -23,12 +23,14 @@ class AtlasConquestMap extends StatefulWidget {
   final TimelineState state;
   final GeoTerritoryIndex geoIndex;
   final AtlasPalette palette;
+  final VoidCallback? onTapDistanceUnit;
 
   const AtlasConquestMap({
     super.key,
     required this.state,
     required this.geoIndex,
     required this.palette,
+    this.onTapDistanceUnit,
   });
 
   @override
@@ -335,7 +337,7 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
               ),
             ),
 
-          // Bottom-center rolling Distance Odometer Pill (matching "4,989 km" screenshot!)
+          // Bottom-center tappable rolling Distance Odometer Pill (switches km <-> mi!)
           if (s.status == TimelineLoadStatus.ready && !s.isIntroPhase)
             Positioned(
               bottom: 14,
@@ -343,8 +345,10 @@ class _AtlasConquestMapState extends State<AtlasConquestMap>
               right: 0,
               child: Center(
                 child: _DistanceOdometerPill(
-                  distanceKm: s.liveDistanceKm,
+                  distanceValue: s.convertDistance(s.liveDistanceKm),
+                  unit: s.distanceUnit,
                   palette: p,
+                  onTap: widget.onTapDistanceUnit,
                 ),
               ),
             ),
@@ -742,12 +746,16 @@ class _WaypointBadge extends StatelessWidget {
 }
 
 class _DistanceOdometerPill extends StatelessWidget {
-  final double distanceKm;
+  final double distanceValue;
+  final String unit;
   final AtlasPalette palette;
+  final VoidCallback? onTap;
 
   const _DistanceOdometerPill({
-    required this.distanceKm,
+    required this.distanceValue,
+    required this.unit,
     required this.palette,
+    this.onTap,
   });
 
   String _formatNumber(int value) {
@@ -762,43 +770,46 @@ class _DistanceOdometerPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-      decoration: BoxDecoration(
-        color: palette.distancePillBg,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Text(
-            _formatNumber(distanceKm.round()),
-            style: TextStyle(
-              color: palette.accentGold,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              fontFeatures: const [FontFeature.tabularFigures()],
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+        decoration: BoxDecoration(
+          color: palette.distancePillBg,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.3),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            'km',
-            style: TextStyle(
-              color: palette.chromeTextSecondary,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              _formatNumber(distanceValue.round()),
+              style: TextStyle(
+                color: palette.accentGold,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 5),
+            Text(
+              unit,
+              style: TextStyle(
+                color: palette.chromeTextSecondary,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

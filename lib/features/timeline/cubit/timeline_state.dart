@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:intl/intl.dart';
 
 import '../models/geo_territory.dart';
 import '../models/travel_mode.dart';
@@ -7,12 +8,21 @@ import '../models/travel_trip.dart';
 enum TimelineLoadStatus { idle, syncing, ready, error }
 
 class TimelineState extends Equatable {
+  static const double _kmToMiles = 0.621371;
+
   final TimelineLoadStatus status;
   final String syncMessage;
   final String? errorMessage;
   final bool geoReady;
   final TimelineDataset? dataset;
   final int? selectedYear;
+
+  // Filters & user overrides
+  final DateTime? customStartDate;
+  final DateTime? customEndDate;
+  final HomeBaseInfo? homeBaseOverride;
+  final bool useMiles;
+  final bool isCachedLocal;
 
   // Playback cursor
   final bool isPlaying;
@@ -30,6 +40,11 @@ class TimelineState extends Equatable {
   final TerritoryUnlockEvent? activeUnlockToast;
   final Set<String> excludedTerritoryIds;
 
+  // Native MP4 / PNG export status
+  final bool isExporting;
+  final double exportProgress;
+  final String exportLabel;
+
   const TimelineState({
     this.status = TimelineLoadStatus.idle,
     this.syncMessage = '',
@@ -37,6 +52,11 @@ class TimelineState extends Equatable {
     this.geoReady = false,
     this.dataset,
     this.selectedYear,
+    this.customStartDate,
+    this.customEndDate,
+    this.homeBaseOverride,
+    this.useMiles = false,
+    this.isCachedLocal = false,
     this.isPlaying = false,
     this.isIntroPhase = true,
     this.introProgress = 0.0,
@@ -49,9 +69,114 @@ class TimelineState extends Equatable {
     this.isFinished = false,
     this.activeUnlockToast,
     this.excludedTerritoryIds = const {},
+    this.isExporting = false,
+    this.exportProgress = 0.0,
+    this.exportLabel = '',
   });
 
-  TimelineYearBundle? get activeBundle => dataset?.bundleFor(selectedYear);
+  bool get hasCustomDateRange =>
+      customStartDate != null && customEndDate != null;
+
+  String get windowLabel {
+    if (hasCustomDateRange) {
+      final fmt = DateFormat('MMM d, yy');
+      return '${fmt.format(customStartDate!)} – ${fmt.format(customEndDate!)}';
+    }
+    return selectedYear == null ? 'All Time' : '$selectedYear';
+  }
+
+  /// Effective bundle applying optional Home Base override & Custom Date Range filter.
+  TimelineYearBundle? get activeBundle {
+    final ds = dataset;
+    if (ds == null) return null;
+
+    final base = hasCustomDateRange
+        ? (ds.bundleFor(null) ?? ds.bundleFor(selectedYear))
+        : ds.bundleFor(selectedYear);
+    if (base == null) return null;
+
+    final effectiveHome = homeBaseOverride ?? base.homeBase;
+
+    if (!hasCustomDateRange) {
+      if (homeBaseOverride == null) return base;
+      final states = <String>{...base.allStateIds};
+      final countries = <String>{...base.allCountryIds};
+      if (effectiveHome.stateId != null) states.add(effectiveHome.stateId!);
+      if (effectiveHome.countryId != null) {
+        countries.add(effectiveHome.countryId!);
+      }
+      return TimelineYearBundle(
+        year: base.year,
+        homeBase: effectiveHome,
+        trips: base.trips,
+        allStateIds: states,
+        allCountryIds: countries,
+        totalModeCounts: base.totalModeCounts,
+        totalDistanceKm: base.totalDistanceKm,
+      );
+    }
+
+    // Filter trips strictly within [customStartDate, customEndDate] (inclusive)
+    final startUtc = DateTime.utc(
+      customStartDate!.year,
+      customStartDate!.month,
+      customStartDate!.day,
+    );
+    final endUtc = DateTime.utc(
+      customEndDate!.year,
+      customEndDate!.month,
+      customEndDate!.day,
+      23,
+      59,
+      59,
+    );
+
+    final filtered = <TravelTrip>[];
+    final states = <String>{};
+    final countries = <String>{};
+    if (effectiveHome.stateId != null) states.add(effectiveHome.stateId!);
+    if (effectiveHome.countryId != null) {
+      countries.add(effectiveHome.countryId!);
+    }
+    final modeCounts = <TravelMode, int>{};
+    double dist = 0;
+
+    for (final trip in base.trips) {
+      if (trip.endTime.isBefore(startUtc) || trip.startTime.isAfter(endUtc)) {
+        continue;
+      }
+      filtered.add(
+        TravelTrip(
+          index: filtered.length,
+          destinationTitle: trip.destinationTitle,
+          originLabel: trip.originLabel,
+          destinationLabel: trip.destinationLabel,
+          startTime: trip.startTime,
+          endTime: trip.endTime,
+          distanceKm: trip.distanceKm,
+          legs: trip.legs,
+          focusPoint: trip.focusPoint,
+          newlyUnlocked: trip.newlyUnlocked,
+        ),
+      );
+      dist += trip.distanceKm;
+      for (final leg in trip.legs) {
+        modeCounts[leg.mode] = (modeCounts[leg.mode] ?? 0) + 1;
+        states.addAll(leg.touchedStateIds);
+        countries.addAll(leg.touchedCountryIds);
+      }
+    }
+
+    return TimelineYearBundle(
+      year: null,
+      homeBase: effectiveHome,
+      trips: filtered,
+      allStateIds: states,
+      allCountryIds: countries,
+      totalModeCounts: modeCounts,
+      totalDistanceKm: dist,
+    );
+  }
 
   List<TravelTrip> get trips => activeBundle?.trips ?? const [];
 
@@ -102,6 +227,21 @@ class TimelineState extends Equatable {
     return sum;
   }
 
+  String get distanceUnit => useMiles ? 'mi' : 'km';
+
+  double convertDistance(double km) => useMiles ? km * _kmToMiles : km;
+
+  String formatDistance(double km) {
+    final rounded = convertDistance(km).round();
+    final str = rounded.toString();
+    final buf = StringBuffer();
+    for (int i = 0; i < str.length; i++) {
+      if (i > 0 && (str.length - i) % 3 == 0) buf.write(',');
+      buf.write(str[i]);
+    }
+    return '${buf.toString()} $distanceUnit';
+  }
+
   /// Live counts for each [TravelMode] encountered up to the current playhead.
   Map<TravelMode, int> get liveModeCounts {
     if (isIntroPhase || trips.isEmpty) return const {};
@@ -149,7 +289,6 @@ class TimelineState extends Equatable {
         if (t == currentTripIndex && l > currentLegIndex) break;
         final leg = trip.legs[l];
         if (t == currentTripIndex && l == currentLegIndex) {
-          // Unlock origin immediately; unlock destination as we arrive
           if (leg.touchedStateIds.isNotEmpty) {
             ids.add(leg.touchedStateIds.first);
           }
@@ -213,6 +352,13 @@ class TimelineState extends Equatable {
     bool clearDataset = false,
     int? selectedYear,
     bool setSelectedYearNull = false,
+    DateTime? customStartDate,
+    DateTime? customEndDate,
+    bool clearCustomDateRange = false,
+    HomeBaseInfo? homeBaseOverride,
+    bool clearHomeBaseOverride = false,
+    bool? useMiles,
+    bool? isCachedLocal,
     bool? isPlaying,
     bool? isIntroPhase,
     double? introProgress,
@@ -226,6 +372,9 @@ class TimelineState extends Equatable {
     TerritoryUnlockEvent? activeUnlockToast,
     bool clearUnlockToast = false,
     Set<String>? excludedTerritoryIds,
+    bool? isExporting,
+    double? exportProgress,
+    String? exportLabel,
   }) {
     return TimelineState(
       status: status ?? this.status,
@@ -236,6 +385,17 @@ class TimelineState extends Equatable {
       selectedYear: setSelectedYearNull
           ? null
           : (selectedYear ?? this.selectedYear),
+      customStartDate: clearCustomDateRange
+          ? null
+          : (customStartDate ?? this.customStartDate),
+      customEndDate: clearCustomDateRange
+          ? null
+          : (customEndDate ?? this.customEndDate),
+      homeBaseOverride: clearHomeBaseOverride
+          ? null
+          : (homeBaseOverride ?? this.homeBaseOverride),
+      useMiles: useMiles ?? this.useMiles,
+      isCachedLocal: isCachedLocal ?? this.isCachedLocal,
       isPlaying: isPlaying ?? this.isPlaying,
       isIntroPhase: isIntroPhase ?? this.isIntroPhase,
       introProgress: introProgress ?? this.introProgress,
@@ -250,6 +410,9 @@ class TimelineState extends Equatable {
           ? null
           : (activeUnlockToast ?? this.activeUnlockToast),
       excludedTerritoryIds: excludedTerritoryIds ?? this.excludedTerritoryIds,
+      isExporting: isExporting ?? this.isExporting,
+      exportProgress: exportProgress ?? this.exportProgress,
+      exportLabel: exportLabel ?? this.exportLabel,
     );
   }
 
@@ -261,6 +424,11 @@ class TimelineState extends Equatable {
     geoReady,
     dataset,
     selectedYear,
+    customStartDate,
+    customEndDate,
+    homeBaseOverride,
+    useMiles,
+    isCachedLocal,
     isPlaying,
     isIntroPhase,
     introProgress,
@@ -273,5 +441,8 @@ class TimelineState extends Equatable {
     isFinished,
     activeUnlockToast,
     excludedTerritoryIds,
+    isExporting,
+    exportProgress,
+    exportLabel,
   ];
 }

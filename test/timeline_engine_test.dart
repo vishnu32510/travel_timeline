@@ -2,11 +2,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:travel_timeline/features/timeline/cubit/timeline_state.dart';
 import 'package:travel_timeline/features/timeline/data/geo_territory_index.dart';
 import 'package:travel_timeline/features/timeline/data/route_geometry.dart';
 import 'package:travel_timeline/features/timeline/data/timeline_json_parser.dart';
 import 'package:travel_timeline/features/timeline/data/trip_builder.dart';
 import 'package:travel_timeline/features/timeline/models/travel_mode.dart';
+import 'package:travel_timeline/features/timeline/models/travel_trip.dart';
 
 void main() {
   late GeoTerritoryIndex geo;
@@ -257,6 +259,43 @@ void main() {
         'countries=${allTime.allCountryIds.length}, '
         'modes=${allTime.totalModeCounts}',
       );
+    });
+
+    test('round-trips TimelineDataset JSON, km/mi units, city search & custom date filter', () {
+      final bytes = File('assets/sample/demo_timeline.json').readAsBytesSync();
+      final raw = TimelineJsonParser.parseBytes(bytes, fileName: 'demo_timeline.json');
+      final original = TripBuilder.build(raw: raw, geo: geo, sourceName: 'Demo 2026');
+
+      // JSON round-trip for local caching
+      final restored = TimelineDataset.fromJson(original.toJson());
+      expect(restored.sourceName, original.sourceName);
+      expect(restored.availableYears, original.availableYears);
+      expect(restored.bundleFor(2026)!.trips.length, original.bundleFor(2026)!.trips.length);
+
+      // Offline city search & US state count
+      expect(geo.totalStatesForCountry('US'), 50);
+      final tokyoHits = geo.searchCities('Tokyo');
+      expect(tokyoHits, isNotEmpty);
+      expect(tokyoHits.first.name, 'Tokyo');
+
+      // km / mi formatting & custom date range filtering (Nov 2026 Japan/India trip)
+      final sKm = TimelineState(
+        status: TimelineLoadStatus.ready,
+        dataset: restored,
+        selectedYear: 2026,
+        useMiles: false,
+      );
+      final sMi = sKm.copyWith(useMiles: true);
+      expect(sKm.formatDistance(1000), '1,000 km');
+      expect(sMi.formatDistance(1000), '621 mi');
+
+      final filtered = sKm.copyWith(
+        customStartDate: DateTime(2026, 11, 1),
+        customEndDate: DateTime(2026, 11, 15),
+      );
+      expect(filtered.hasCustomDateRange, isTrue);
+      expect(filtered.trips.length, lessThan(sKm.trips.length));
+      expect(filtered.trips, isNotEmpty);
     });
   });
 }

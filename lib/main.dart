@@ -8,6 +8,7 @@ import 'core/di/injection.dart';
 import 'core/theme/app_theme.dart';
 import 'features/timeline/cubit/timeline_cubit.dart';
 import 'features/timeline/data/geo_territory_index.dart';
+import 'features/timeline/data/timeline_cache_service.dart';
 import 'features/timeline/screens/timeline_visualizer_screen.dart';
 
 Future<void> main() async {
@@ -19,7 +20,10 @@ Future<void> main() async {
       availableThemes: TravelTimelineTheme.themes,
       initialThemeId: TravelTimelineTheme.editorialId,
       child: BlocProvider(
-        create: (_) => TimelineCubit(getIt<GeoTerritoryIndex>())..initialize(),
+        create: (_) => TimelineCubit(
+          getIt<GeoTerritoryIndex>(),
+          cacheService: getIt<TimelineCacheService>(),
+        )..initialize(),
         child: const TravelTimelineApp(),
       ),
     ),
