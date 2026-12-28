@@ -53,7 +53,8 @@ class TripHeaderBanner extends StatelessWidget {
               child: Row(
                 children: [
                   if (bundle != null)
-                    Flexible(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 138),
                       child: _YearPill(
                         label: state.windowLabel,
                         palette: palette,
@@ -65,21 +66,21 @@ class TripHeaderBanner extends StatelessWidget {
                     palette: palette,
                     onTap: onOpenExportSheet,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 5),
                   _HeaderIconButton(
                     icon: Icons.upload_file_rounded,
                     tooltip: 'Upload Timeline JSON',
                     palette: palette,
                     onTap: onUploadNew,
                   ),
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 4),
                   _HeaderIconButton(
                     icon: Icons.palette_outlined,
                     tooltip: 'Switch Atlas Style',
                     palette: palette,
                     onTap: onToggleTheme,
                   ),
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 4),
                   _HeaderIconButton(
                     icon: Icons.videocam_outlined,
                     tooltip: 'Clean Reel Mode',
@@ -278,7 +279,7 @@ class _YearPill extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: palette.chromeSurface,
           borderRadius: BorderRadius.circular(20),
@@ -294,11 +295,12 @@ class _YearPill extends StatelessWidget {
               size: 13,
               color: palette.accentGold,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Flexible(
               child: Text(
                 label,
                 maxLines: 1,
+                softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: palette.chromeTextPrimary,
@@ -310,7 +312,7 @@ class _YearPill extends StatelessWidget {
             const SizedBox(width: 2),
             Icon(
               Icons.keyboard_arrow_down_rounded,
-              size: 16,
+              size: 15,
               color: palette.chromeTextSecondary,
             ),
           ],

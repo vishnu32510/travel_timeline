@@ -20,13 +20,15 @@ A **100% offline, privacy-first Flutter app** that turns your Google Maps Timeli
 | Platform | Asset | Exact Resolution | Path |
 | :--- | :--- | :--- | :--- |
 | **Apple App Store** | App Icon (RGB, no alpha) | `1024 × 1024` | `store_assets/app_store/icon_1024x1024.png` |
-| **Apple App Store** | iPhone 6.9" Screenshots (×4) | `1320 × 2868` | `store_assets/app_store/iphone_69/` |
-| **Apple App Store** | iPhone 6.5" Screenshots (×4) | `1284 × 2778` | `store_assets/app_store/iphone_65/` |
-| **Apple App Store** | iPad 13" Screenshots (×4) | `2064 × 2752` | `store_assets/app_store/ipad_13/` |
+| **Apple App Store** | Product Page Header | `3840 × 1646` | `store_assets/app_store/header_3840x1646.png` |
+| **Apple App Store** | iPhone 6.1"/6.3" Screenshots (×5) | `1206 × 2622` | `store_assets/app_store/iphone_63/` |
+| **Apple App Store** | iPhone 6.9" Screenshots (×5) | `1320 × 2868` | `store_assets/app_store/iphone_69/` |
+| **Apple App Store** | iPhone 6.5" Screenshots (×5) | `1284 × 2778` | `store_assets/app_store/iphone_65/` |
+| **Apple App Store** | iPad 13" Screenshots (×5) | `2064 × 2752` | `store_assets/app_store/ipad_13/` |
 | **Google Play Store** | Hi-Res App Icon | `512 × 512` | `store_assets/play_store/icon_512x512.png` |
 | **Google Play Store** | Feature Graphic / Cover | `1024 × 500` | `store_assets/play_store/feature_graphic_1024x500.png` |
-| **Google Play Store** | Phone Screenshots (×4) | `1080 × 1920` | `store_assets/play_store/phone/` |
-| **Google Play Store** | 7" & 10" Tablet Screenshots (×4) | `1200 × 1920` | `store_assets/play_store/tablet/` |
+| **Google Play Store** | Phone Screenshots (×5) | `1080 × 1920` | `store_assets/play_store/phone/` |
+| **Google Play Store** | 7" & 10" Tablet Screenshots (×5) | `1200 × 1920` | `store_assets/play_store/tablet/` |
 
 ## Running Locally
 

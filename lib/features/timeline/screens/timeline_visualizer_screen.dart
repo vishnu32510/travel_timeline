@@ -580,7 +580,7 @@ class _TimelineVisualizerScreenState extends State<TimelineVisualizerScreen>
                     Positioned(
                       left: 0,
                       right: 0,
-                      bottom: MediaQuery.paddingOf(context).bottom + 158,
+                      bottom: MediaQuery.paddingOf(context).bottom + 206,
                       child: Center(
                         child: FilledButton.icon(
                           onPressed: () =>

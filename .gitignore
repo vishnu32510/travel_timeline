@@ -49,3 +49,5 @@ location-history.json
 Records.json
 Takeout/
 *.zip
+# Widget Preview related
+.widget_preview/
