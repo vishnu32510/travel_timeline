@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>RoamLine: Timeline Visualizer</title>
+    <link rel="icon" type="image/png" href="./app_icon.png" />
     <style>
       :root {
         --bg: #0e2329;
@@ -29,8 +30,15 @@
         background: var(--card);
         border: 1px solid var(--border);
         border-radius: 20px;
-        padding: 32px;
+        padding: 36px 32px;
         text-align: center;
+      }
+      .logo {
+        width: 88px;
+        height: 88px;
+        border-radius: 20px;
+        margin-bottom: 16px;
+        border: 2px solid var(--border);
       }
       h1 {
         font-size: 2.2rem;
@@ -50,9 +58,24 @@
         justify-content: center;
         margin-top: 24px;
       }
+      .sub-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        justify-content: center;
+        margin-top: 20px;
+        font-size: 0.95rem;
+      }
+      .sub-links a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+      .sub-links a:hover {
+        color: var(--accent);
+      }
       a.btn {
         display: inline-block;
-        padding: 10px 18px;
+        padding: 12px 22px;
         border-radius: 12px;
         text-decoration: none;
         font-weight: 700;
@@ -69,16 +92,23 @@
   <body>
     <main>
       <section class="card">
+        <img class="logo" src="./app_icon.png" alt="RoamLine Logo" />
         <h1>RoamLine</h1>
-        <p class="subtitle">Travel Timeline Visualizer</p>
+        <p class="subtitle">Timeline Visualizer</p>
         <p>
           Turn your Google Maps Timeline JSON into an animated Editorial Atlas travel replay—unlocking
           states and countries 100% offline on your device.
         </p>
         <div class="links">
-          <a class="btn" href="./support.html">Support &amp; FAQ</a>
-          <a class="btn secondary" href="./privacy.html">Privacy Policy</a>
-          <a class="btn secondary" href="./terms.html">Terms of Use</a>
+          <a class="btn" href="https://apps.apple.com/us/app/roamline-timeline-visualizer/id6852888294">Download on App Store</a>
+          <a class="btn secondary" href="./app/">Try Live Web Demo</a>
+        </div>
+        <div class="sub-links">
+          <a href="./support.html">Support &amp; FAQ</a>
+          <span>·</span>
+          <a href="./privacy.html">Privacy Policy</a>
+          <span>·</span>
+          <a href="./terms.html">Terms of Use</a>
         </div>
       </section>
     </main>

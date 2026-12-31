@@ -1,11 +1,11 @@
 {
-    "name": "travel_timeline",
-    "short_name": "travel_timeline",
+    "name": "RoamLine: Timeline Visualizer",
+    "short_name": "RoamLine",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0E2329",
     "theme_color": "#0E2329",
-    "description": "A new Flutter project.",
+    "description": "100% offline Google Maps Timeline visualizer — unlock states and countries on an animated Editorial Atlas map.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
